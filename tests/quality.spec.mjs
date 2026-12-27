@@ -63,7 +63,7 @@ test('Quality can be inspected with a keyboard without executing anything', asyn
       await page.getByRole('heading',{name:headline}).waitFor()
       assert.equal(await page.locator('.dial b').textContent(),missing?'—':gate==='passed'?'96%':'88%')
       assert.equal(await page.locator('.tests b').first().textContent(),missing?'未知':'36')
-      assert.equal(await page.locator('main button').count(),3)
+      assert.equal(await page.locator('main button').count(),4)
       const evidence=page.locator('details[data-key="quality-evidence"] summary')
       await evidence.focus()
       await page.keyboard.press('Enter')

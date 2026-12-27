@@ -5,7 +5,8 @@ declare module 'orca' {
 }
 type FocusContext = { workspaceId?: string; branch: string } | null
 type Listener = { dispose(): void }
-type HandlerName = 'readPanel' | 'followPanel'
+type Requests = import('orca').PluginRequests
+type HandlerName = keyof Requests
 declare module 'orca/worker' {
   export interface PanelRequestContext {
     signal: AbortSignal
@@ -23,10 +24,10 @@ declare module 'orca/worker' {
       on(event: 'workspace.changed', callback: (event: { context: FocusContext }) => void): Listener
     }
     panels: {
-      handle(
-        name: HandlerName,
-        handler: (input: null, context: PanelRequestContext) =>
-          Promise<import('orca').PluginRequests['readPanel']['output']>
+      handle<K extends HandlerName>(
+        name: K,
+        handler: (input: Requests[K]['input'], context: PanelRequestContext) =>
+          Promise<Requests[K]['output']>
       ): Listener
     }
   }
@@ -34,7 +35,7 @@ declare module 'orca/worker' {
 declare const orca: {
   on(event: 'workspace.changed', callback: (event: { context: FocusContext }) => void): Listener
   plugin: {
-    request(method: HandlerName, input: null, options: { signal: AbortSignal; timeoutMs: number }):
-      Promise<import('orca').PluginRequests['readPanel']['output']>
+    request<K extends HandlerName>(method: K, input: Requests[K]['input'], options: { signal: AbortSignal; timeoutMs: number }):
+      Promise<Requests[K]['output']>
   }
 }

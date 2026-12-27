@@ -67,6 +67,34 @@ numbers identify positions in this snapshot only. Up to 16 sessions can be
 shown, with a count for additional sessions. See 用量来源 for shared
 turns and other-plan links where Monitor has those counts.
 
+## Weekly report
+
+The 周报 tab reads historical intervals through Monitor's v1 `monitor.report`
+RPC without recomputing metrics in the sidebar. Historical interval activity
+(delivery, risks, QA, audits, rework, token completeness and evidence limits)
+is rendered separately from the independent status observed by the cutoff and
+its 12-hex Git HEAD prefix. Historical audits never assert approval for an
+observed checkout.
+
+- Choose the week with 上一周, 下一周, the start date picker or 最近活跃周, and
+  set an explicit IANA time zone (never `Local`). Calendar dates follow local
+  civil time across daylight saving transitions (for example, 167 hours across
+  spring-forward and 169 hours across fall-back in `America/New_York`).
+- Because Monitor v1 does not expose a dedicated latest-activity index RPC,
+  最近活跃周 probes backward week by week on one bounded connection (up to 26
+  weeks), stopping as soon as `events > 0` or `history.before_start` is `known`
+  with value `0`. When the per-search limit is reached without confirming no
+  earlier records, the panel distinguishes confirmed earlier history from
+  unknown history and offers a 继续向前查找 action alongside manual date selection.
+- Switching weeks, time zones or workspaces cancels in-flight requests and
+  rejects stale responses. Quiet weeks, partial evidence, unsupported peers and
+  expired snapshots (`resync_required`) each have explicit recovery states.
+- 复制 Markdown is strictly user-initiated and copies only the selected
+  sanitized report matching Monitor CLI Markdown semantics (no worktree IDs,
+  cursors, absolute paths, raw prompts or session identifiers; no automatic
+  delivery or file writes). When `navigator.clipboard` is unavailable or
+  denied, a read-only text area opens with selection focus for manual copying.
+
 ## Reproduce the preview
 
 Run `npm run preview` or `npm run preview -- --light`. The banner marks

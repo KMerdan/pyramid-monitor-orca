@@ -1,5 +1,6 @@
 import { present } from '../plugin/src/presentation.ts'
-import type { Reading, Metric } from '../plugin/src/protocol.ts'
+import { presentReport, REPORT_METRIC_KEYS } from '../plugin/src/report.ts'
+import type { Reading, Metric, ReportReading } from '../plugin/src/protocol.ts'
 import type { Details } from '../plugin/src/insights.ts'
 
 // Reuse the real presentation path with synthetic, hand-counted evidence.
@@ -66,4 +67,72 @@ export function observed() {
   return reading
 }
 
+export function sampleReportReading(overrides: Partial<ReportReading> = {}, metricOverrides: Record<string, Metric> = {}): ReportReading {
+  const metrics = new Map<string, Metric>()
+  for (const key of REPORT_METRIC_KEYS) {
+    metrics.set(key, { state: 'unavailable', value: null, reason: 'no_evidence' })
+  }
+  const defaults: Record<string, Metric> = {
+    events: { state: 'known', value: 19 },
+    'window.empty': { state: 'known', value: 0 },
+    'window.incomplete': { state: 'known', value: 0 },
+    'window.cut_short': { state: 'known', value: 0 },
+    'history.before_start': { state: 'known', value: 1 },
+    'history.starts_late': { state: 'known', value: 0 },
+    'history.outside_current': { state: 'known', value: 1 },
+    'history.rejected': { state: 'known', value: 0 },
+    'history.missing_versions': { state: 'known', value: 0 },
+    'activity.tasks': { state: 'known', value: 3 },
+    'activity.delivered': { state: 'known', value: 2 },
+    'activity.submissions': { state: 'known', value: 3 },
+    'activity.blocked': { state: 'known', value: 1 },
+    'activity.reopened': { state: 'known', value: 1 },
+    'activity.reworked': { state: 'known', value: 1 },
+    'activity.replans': { state: 'known', value: 1 },
+    'activity.restores': { state: 'known', value: 1 },
+    'activity.unlinked_tasks': { state: 'known', value: 0 },
+    'activity.unlinked_reopens': { state: 'known', value: 0 },
+    'audit.pending': { state: 'known', value: 1 },
+    'audit.passed': { state: 'known', value: 1 },
+    'audit.failed': { state: 'known', value: 1 },
+    'qa.attempts': { state: 'known', value: 2 },
+    'qa.passed': { state: 'known', value: 2 },
+    'qa.failed': { state: 'known', value: 1 },
+    'qa.skipped': { state: 'known', value: 1 },
+    'current.observed_ms': { state: 'known', value: 1773029100000 },
+    'current.git_head_48': { state: 'known', value: 46103866863 },
+    'current.plan_revision': { state: 'known', value: 2 },
+    'current.implemented': { state: 'known', value: 1 },
+    'current.verified': { state: 'known', value: 0 },
+    'current.blocked': { state: 'known', value: 1 },
+    'current.proof': { state: 'unavailable', value: null, reason: 'not_collected' },
+    'current.released': { state: 'unavailable', value: null, reason: 'not_collected' },
+    'current.criteria_bp': { state: 'known', value: 7500 },
+    'current.coverage_bp': { state: 'unavailable', value: null, reason: 'not_collected' },
+    'usage.measured_tokens': { state: 'known', value: 140 },
+    'usage.estimated_tokens': { state: 'known', value: 120 },
+    'usage.requests': { state: 'known', value: 2 },
+    'usage.turns': { state: 'known', value: 1 },
+    'usage.retries': { state: 'unavailable', value: null, reason: 'incomplete' },
+    'usage.tasks': { state: 'known', value: 1 },
+    'usage.excluded': { state: 'known', value: 0 },
+    'usage.measured_tokens.test': { state: 'known', value: 140 },
+    'usage.measured_tokens.role.check': { state: 'known', value: 140 },
+    'usage.estimated_tokens.test': { state: 'known', value: 120 },
+    'usage.estimated_tokens.role.check': { state: 'known', value: 120 },
+  }
+  for (const [key, value] of Object.entries({ ...defaults, ...metricOverrides })) {
+    metrics.set(key, value)
+  }
+  return {
+    cursor: 'local',
+    asOf: '2026-03-09T05:00:00Z',
+    freshness: 'current',
+    window: { start: '2026-03-02', end: '2026-03-09', time_zone: 'America/New_York' },
+    metrics,
+    ...overrides,
+  }
+}
+
 export const simulated = present(observed(), 'feature/refunds')
+export const simulatedReport = { kind: 'report' as const, report: presentReport(sampleReportReading()) }

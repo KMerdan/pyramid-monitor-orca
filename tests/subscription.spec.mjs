@@ -81,7 +81,7 @@ test('A → B → A cancels delayed work and keeps each panel and session isolat
   assert.deepEqual(s.active(), [])
   s.host.start()
   assert.equal(s.host.listeners.size, 1)
-  assert.equal(s.host.handlers.size, 2)
+  assert.equal(s.host.handlers.size, 3)
   assert.deepEqual(await follow('left'), { kind: 'restart' })
   const restarted = read('left')
   await s.bind('wt_a', 11, 's7')

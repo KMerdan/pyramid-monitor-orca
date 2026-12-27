@@ -46,21 +46,31 @@ edits or deletes these entries.
 2. Match the canonical root and directory identity against the private route.
    Recheck the binding before delivering snapshots, at heartbeats and before
    reconnecting. The client reads no project files and runs no commands.
-3. Send only the protocol version, opaque scope, request and subscription IDs
-   and cursor over IPC. The HTML frame can request `readPanel` and `followPanel`
-   with null input. The host supplies the calling panel ID and cancellation
-   signal. All responses return directly to that panel.
-4. The frame receives static recovery states or a presentation model. It
-   displays the service's freshness and UTC observation time, plus selected
-   worktree counts. A partial value stays labeled partial. Missing and
-   unavailable counts display as unknown. A known zero remains zero. The
-   worker drops unknown metrics, routing and terminal IDs, paths and error
-   text. It offers v1.1 and accepts v1.0 without details. A current v1.1
-   snapshot with the negotiated `insights` capability may supply numbered
-   plan and task labels, Git prefixes, five recent events and up to 16
-   session positions. The worker only shows a local branch name if its
-   symbolic HEAD digest matches the current reading. No branch names are
-   sent to Monitor. Session numbers apply only within one reading.
+3. Send only the protocol version, opaque scope, request and subscription IDs,
+   cursor, explicit report calendar window and UTC cutoff over IPC. The HTML
+   frame can request `readPanel` and `followPanel` with null input, or
+   `readReport` with a validated window/zone request. The host supplies the
+   calling panel ID and cancellation signal. All responses return directly to
+   that panel.
+4. Weekly report queries (`monitor.report`) use a dedicated short-lived socket
+   connection separate from the live snapshot subscription. The worker checks
+   for the advertised `report` capability, verifies the echoed worktree ID,
+   calendar window, UTC cutoff instant and fixed 64-metric contract, and
+   rechecks the local worktree binding before returning any report. Switching
+   projects or weeks aborts the previous lookup (sending `monitor.cancel` when
+   advertised) and drops stale replies. An expired snapshot (`-32003`) surfaces
+   as an explicit retryable state.
+5. The frame receives static recovery states, a live presentation model or a
+   sanitized weekly report model. It displays the service's freshness and UTC
+   observation time, plus selected worktree counts. A partial value stays
+   labeled partial. Missing and unavailable counts display as unknown. A known
+   zero remains zero. The worker drops unknown metrics, routing and terminal
+   IDs, paths and error text. It offers v1.1 and accepts v1.0 without details. A
+   current v1.1 snapshot with the negotiated `insights` capability may supply
+   numbered plan and task labels, Git prefixes, five recent events and up to 16
+   session positions. The worker only shows a local branch name if its symbolic
+   HEAD digest matches the current reading. No branch names are sent to
+   Monitor. Session numbers apply only within one reading.
 
 ## Subscription lifecycle
 
