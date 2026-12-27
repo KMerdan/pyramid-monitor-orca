@@ -11,6 +11,11 @@ const files = [
   'src/panel.html',
   'src/panel.ts',
   'src/view.ts',
+  'src/monitor.ts',
+  'src/presentation.ts',
+  'src/protocol.ts',
+  'src/registration.ts',
+  'src/wire.ts',
   'src/worker.ts',
 ]
 const output = resolve(root, 'dist')

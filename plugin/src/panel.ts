@@ -10,7 +10,13 @@ prism.innerHTML = artwork
 
 const messages = {
   workspace: ['请选择工作区', '在 Orca 中打开项目，侧栏会随工作区切换。'],
-  unavailable: ['Monitor 未连接', '此开发版本尚未接入本机服务，项目数据暂不可用。'],
+  unavailable: ['Monitor 未连接', '请检查本机 Monitor 服务是否正在运行。侧栏会自动重试。'],
+  unregistered: ['工作树尚未注册', '请在本机 Monitor 中检查此工作树的注册信息，然后刷新。'],
+  remote: ['需要本机工作树', '请在 Orca 中切换到已注册的本机 Git 工作树。'],
+  revoked: ['Monitor 拒绝访问', '请在本机 Monitor 中检查此工作树的授权，然后刷新。'],
+  incompatible: ['Monitor 版本不兼容', '请使用支持 v1 快照和订阅的 Monitor 服务，然后刷新。'],
+  protocol: ['快照校验失败', '请检查本机 Monitor 服务的版本和状态，然后刷新。'],
+  resync: ['正在重新同步…', '正在获取最新快照。'],
   denied: ['无法读取工作区', '请检查 Orca 中的工作区读取权限，然后刷新。'],
   error: ['工作区读取失败', '请重新选择工作区，或稍后刷新。'],
   loading: ['正在读取工作区…', ''],
@@ -74,24 +80,50 @@ function render(data: Snapshot) {
   }))
 }
 
+function delay(ms: number, signal: AbortSignal) {
+  return new Promise<void>(resolve => {
+    function finish() {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, ms)
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
 async function refresh() {
   pending?.abort()
   const operation = new AbortController()
+  const { signal } = operation
   pending = operation
   element('panel').setAttribute('aria-busy', 'true')
   clear('loading')
-  let reply: PanelReply
-  try {
-    reply = await orca.plugin.request('readPanel', null, { signal: operation.signal, timeoutMs: 5000 })
-  } catch {
-    reply = { kind: 'error' }
+  let method: 'readPanel' | 'followPanel' = 'readPanel'
+  let retry = 250
+  while (!signal.aborted) {
+    let reply: PanelReply
+    try {
+      reply = await orca.plugin.request(method, null, { signal, timeoutMs: 20000 })
+    } catch {
+      // A request wakes an evicted worker. Its prior connection is gone.
+      reply = { kind: 'restart' }
+    }
+    if (signal.aborted) return
+    element('panel').setAttribute('aria-busy', 'false')
+    method = 'followPanel'
+    if (reply.kind === 'snapshot') {
+      retry = 250
+      snapshot = reply
+      render(reply)
+    } else if (reply.kind === 'restart' || reply.kind === 'unavailable') {
+      clear('unavailable')
+      if (reply.kind === 'restart') method = 'readPanel'
+      await delay(retry, signal)
+      retry = Math.min(4000, retry * 2)
+    } else if (reply.kind === 'resync') clear('resync')
+    else if (reply.kind !== 'steady') return clear(reply.kind)
   }
-  if (operation.signal.aborted) return
-  pending = undefined
-  element('panel').setAttribute('aria-busy', 'false')
-  if (reply.kind !== 'snapshot') return clear(reply.kind)
-  snapshot = reply
-  render(reply)
 }
 
 for (const button of buttons) {
@@ -102,13 +134,17 @@ for (const button of buttons) {
   })
 }
 element('refresh').addEventListener('click', refresh)
-window.addEventListener('pagehide', () => pending?.abort())
 let scope: string | undefined
-orca.on('workspace.changed', ({ context }) => {
+const listener = orca.on('workspace.changed', ({ context }) => {
   const key = JSON.stringify([context?.workspaceId, context?.branch])
   if (key === scope) return
   scope = key
   page = 'monitor'
   void refresh()
 })
+window.addEventListener('pagehide', () => {
+  pending?.abort()
+  listener.dispose()
+  clear('loading')
+}, { once: true })
 if (!pending) void refresh()

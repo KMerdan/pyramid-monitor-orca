@@ -21,19 +21,42 @@ export async function mount(page, readPanel, { simulated = false } = {}) {
     }
     return route.fulfill({ body, contentType: pathname.endsWith('.css') ? 'text/css' : 'text/html' })
   })
-  await page.exposeFunction('requestPanel', readPanel)
-  await page.addInitScript(() => {
+  const pending = new Map()
+  await page.exposeFunction('abortPanel', id => pending.get(id)?.abort())
+  await page.exposeFunction('requestPanel', async (name, input, id) => {
+    const request = new AbortController()
+    pending.set(id, request)
+    try {
+      return await readPanel(name, input, request.signal)
+    } finally {
+      if (pending.get(id) === request) pending.delete(id)
+    }
+  })
+  page.on('close', () => { for (const request of pending.values()) request.abort() })
+  await page.addInitScript(({ simulated }) => {
+    let serial = 0
     window.orca = {
-      plugin: { request: (name, input) => window.requestPanel(name, input) },
+      plugin: {
+        request(name, input, { signal }) {
+          if (simulated && name === 'followPanel') {
+            return new Promise(resolve => signal.addEventListener('abort', () => resolve({ kind: 'restart' }), { once: true }))
+          }
+          const id = ++serial
+          const abort = () => window.abortPanel(id)
+          signal.addEventListener('abort', abort, { once: true })
+          return window.requestPanel(name, input, id).finally(() => signal.removeEventListener('abort', abort))
+        },
+      },
       on(event, callback) {
         if (event === 'workspace.changed') window.changeWorkspace = callback
+        return { dispose() { delete window.changeWorkspace } }
       },
     }
     const mode = matchMedia('(prefers-color-scheme: light)')
     const update = () => { document.documentElement.className = mode.matches ? 'light' : 'dark' }
     document.addEventListener('DOMContentLoaded', update)
     mode.addEventListener('change', update)
-  })
+  }, { simulated })
   await page.goto('https://panel.test/panel.html')
   await page.locator('main[aria-busy="false"]').waitFor()
 }

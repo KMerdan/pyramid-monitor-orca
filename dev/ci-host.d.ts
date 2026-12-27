@@ -3,27 +3,38 @@
 declare module 'orca' {
   interface PluginRequests {}
 }
+type FocusContext = { workspaceId?: string; branch: string } | null
+type Listener = { dispose(): void }
+type HandlerName = 'readPanel' | 'followPanel'
 declare module 'orca/worker' {
+  export interface PanelRequestContext {
+    signal: AbortSignal
+    panel: { id: string; surface: 'panel' | 'editor'; contributionId: string }
+  }
   export interface OrcaWorkerApi {
     host: {
-      call(method: 'workspace.readContext', input: undefined, options: { signal: AbortSignal }):
-        Promise<{ workspaceId?: string } | null>
+      call(method: 'workspace.readContext', input: undefined, options: { signal: AbortSignal }): Promise<FocusContext>
+      call(method: 'workspace.list', input: undefined, options: { signal: AbortSignal }): Promise<{
+        truncated: boolean
+        workspaces: { id: string; kind: 'worktree' | 'folder'; path: string; hostId: string | null; branch: string | null }[]
+      }>
+    }
+    events: {
+      on(event: 'workspace.changed', callback: (event: { context: FocusContext }) => void): Listener
     }
     panels: {
       handle(
-        name: 'readPanel',
-        handler: (input: null, context: { signal: AbortSignal }) =>
+        name: HandlerName,
+        handler: (input: null, context: PanelRequestContext) =>
           Promise<import('orca').PluginRequests['readPanel']['output']>
-      ): void
+      ): Listener
     }
   }
 }
 declare const orca: {
-  on(event: 'workspace.changed', callback: (event: {
-    context: null | { workspaceId?: string; branch: string }
-  }) => void): void
+  on(event: 'workspace.changed', callback: (event: { context: FocusContext }) => void): Listener
   plugin: {
-    request(method: 'readPanel', input: null, options: { signal: AbortSignal; timeoutMs: number }):
+    request(method: HandlerName, input: null, options: { signal: AbortSignal; timeoutMs: number }):
       Promise<import('orca').PluginRequests['readPanel']['output']>
   }
 }

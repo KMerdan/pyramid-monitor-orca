@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
 import axe from 'axe-core'
-import { bridge } from './bridge.mjs'
+import { service } from './service.mjs'
 import { mount } from '../dev/host.mjs'
 import { simulated } from '../dev/sample.ts'
 
@@ -72,18 +72,84 @@ test('a disconnected sidebar shows no synthetic data, even with a fake override 
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 320, height: 500 } })
   page.setDefaultTimeout(5500)
-  const host = bridge(() => ({ workspaceId: 'local', terminals: [] }))
-  await mount(page, host.request)
+  let kind = 'unavailable'
+  let calls = 0
+  await mount(page, () => { calls++; return { kind } })
   await page.goto('https://panel.test/panel.html?fixture=true')
   await page.getByRole('heading', { name: 'Monitor 未连接' }).waitFor()
   await page.addScriptTag({ content: axe.source })
   assert.equal(await page.locator('nav').isVisible(), false)
   assert.equal(await page.locator('aside').count(), 0)
-  assert.ok(host.calls.length >= 2)
+  assert.ok(calls >= 2)
   assert.doesNotMatch(await page.locator('body').innerText(), /订单服务|模拟数据/)
   for (const theme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme: theme })
     await page.locator('html.' + theme).waitFor()
     await check(page, 'unavailable-320-' + theme)
   }
+  for (const state of ['unregistered', 'remote', 'revoked', 'denied', 'incompatible', 'protocol']) {
+    kind = state
+    await page.locator('#refresh').click()
+    await page.locator('main[aria-busy="false"]').waitFor()
+    assert.equal(await page.locator('nav').isVisible(), false)
+    assert.ok((await page.locator('#recovery').textContent()).length > 0)
+    await check(page, state + '-320-dark')
+  }
+})
+
+test('packaged frame clears before every switch and follows the real worker over disposable IPC', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 320, height: 590 }, colorScheme: 'dark' })
+  page.setDefaultTimeout(5500)
+  const s = await service(t)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  const initial = mount(page, (name, input, signal) => s.host.request(name, input, 'one', signal))
+  const a = await s.bind('wt_a', 16, 's1')
+  await initial
+  await page.addScriptTag({ content: axe.source })
+  const visible = async count => {
+    await page.locator('dd').first().getByText(String(count), { exact: true }).waitFor()
+    assert.doesNotMatch(await page.locator('body').innerText(), /private|host-|wt_|session-|8412345|999/)
+  }
+  const change = async index => {
+    const cleared = await page.evaluate(context => {
+      window.changeWorkspace({ context })
+      return document.getElementById('dashboard').hidden &&
+        document.querySelectorAll('#rows dd').length === 0 &&
+        document.getElementById('project').textContent === ''
+    }, s.focus(index))
+    assert.equal(cleared, true)
+  }
+  await visible(16)
+  await check(page, 'scoped-320-dark')
+  s.hint(a, 'late')
+  const previous = await s.take('snapshot')
+  await change(1)
+  await s.take('cancel', { request_id: previous.id }, a)
+  await s.take('unsubscribe', undefined, a)
+  const b = await s.bind('wt_b', 28, 's2')
+  await visible(28)
+  await change(0)
+  await s.take('unsubscribe', undefined, b)
+  const fresh = await s.bind('wt_a', 17, 's3')
+  await visible(17)
+  s.snapshot(previous, 999)
+  s.hint(fresh, 'next')
+  s.snapshot(await s.take('snapshot'), 18)
+  await visible(18)
+  await s.stop()
+  await page.getByRole('heading', { name: 'Monitor 未连接' }).waitFor()
+  assert.equal(await page.locator('#rows dd').count(), 0)
+  await s.start()
+  await s.hello()
+  s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'c18' }), 's4')
+  s.snapshot(await s.take('snapshot'), 19)
+  await visible(19)
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await s.take('unsubscribe', { worktree_id: 'wt_a', subscription_id: 's4' })
+  assert.deepEqual(s.active(), [])
+  assert.equal(await page.locator('#rows dd').count(), 0)
+  assert.deepEqual(errors, [])
 })

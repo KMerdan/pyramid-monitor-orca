@@ -8,6 +8,7 @@ import { bridge } from './bridge.mjs'
 const files = [
   'NOTICE', 'orca-plugin.json', 'src/art.ts', 'src/panel.css',
   'src/panel.html', 'src/panel.ts', 'src/view.ts', 'src/worker.ts',
+  'src/monitor.ts', 'src/presentation.ts', 'src/protocol.ts', 'src/registration.ts', 'src/wire.ts',
 ]
 
 test('published artifact has only reviewed assets and no private or development markers', () => {
@@ -18,12 +19,22 @@ test('published artifact has only reviewed assets and no private or development 
     assert.ok(lstatSync(output).isFile())
     const contents = readFileSync(output, 'utf8')
     assert.equal(contents, readFileSync(join('plugin', file), 'utf8'))
-    assert.doesNotMatch(contents, /\/Users\/|\/home\/|\/tmp\/|[A-Z]:\\|CODEX_HOME|ORCA_AGENT_|\.pyramid|hooks\.json|model-runs|node_modules|\.orca\/|dev\/|模拟数据|demo\/refunds|fixture|simulated|python|sqlite/i)
+    assert.doesNotMatch(contents, /\/Users\/|\/home\/|\/tmp\/|[A-Z]:\\|CODEX_HOME|ORCA_AGENT_|\.pyramid(?!-monitor)|hooks\.json|model-runs|node_modules|\.orca\/|dev\/|模拟数据|demo\/refunds|fixture|simulated|python|sqlite/i)
     if (!file.endsWith('.ts')) continue
     const { importedFiles, referencedFiles, typeReferenceDirectives } = ts.preProcessFile(contents, true, true)
     const imports = [...importedFiles, ...referencedFiles, ...typeReferenceDirectives]
     for (const { fileName } of imports) {
-      assert.ok(['./art.ts', './view.ts', 'orca/worker', 'orca'].includes(fileName), fileName)
+      const allowed = {
+        'src/panel.ts': ['./art.ts', './view.ts'],
+        'src/view.ts': ['orca'],
+        'src/worker.ts': ['orca/worker', './monitor.ts', './presentation.ts', './registration.ts', './view.ts'],
+        'src/monitor.ts': ['node:net', './protocol.ts', './registration.ts', './wire.ts'],
+        'src/protocol.ts': ['./wire.ts'],
+        'src/wire.ts': ['node:buffer'],
+        'src/presentation.ts': ['./protocol.ts', './view.ts'],
+        'src/registration.ts': ['node:buffer', 'node:fs', 'node:fs/promises', 'node:os', 'node:path', 'node:process', 'orca/worker', './wire.ts'],
+      }
+      assert.ok(allowed[file]?.includes(fileName), file + ' imports ' + fileName)
     }
     assert.doesNotMatch(contents, /\b(?:fetch|import|require|eval|WebSocket|Worker)\s*\(|\bprocess\./)
   }
@@ -46,6 +57,7 @@ test('only the worker can supply a reply. No fixture input and no terminal data'
     workspaceId: 'workspace', terminals: [{ id: 'hidden' }],
   }))
   assert.deepEqual(await request('readPanel', { kind: 'snapshot' }), { kind: 'error' })
-  assert.deepEqual(await request('readPanel', null), { kind: 'unavailable' })
-  assert.deepEqual(calls, ['workspace.readContext'])
+  assert.deepEqual(await request('followPanel', { path: '/wrong', command: 'wrong' }), { kind: 'error' })
+  assert.deepEqual(await request('readPanel', null), { kind: 'workspace' })
+  assert.deepEqual(calls, ['workspace.readContext', 'workspace.list'])
 })

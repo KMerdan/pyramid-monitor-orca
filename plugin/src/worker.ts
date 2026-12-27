@@ -1,18 +1,144 @@
-import type { OrcaWorkerApi } from 'orca/worker'
+import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
+import { subscribe, type Update } from './monitor.ts'
+import { present } from './presentation.ts'
+import { focus, resolveBinding, sameBinding, type Binding } from './registration.ts'
 import type { PanelReply } from './view.ts'
 
+const restart = { kind: 'restart' } as const
+
+// The requesting frame holds a cancellable long poll. A bounded lease covers
+// the short gap between replies and the next request (including retry delays).
+class Watch {
+  controller = new AbortController()
+  binding?: Binding
+  cursor?: string
+  queued?: Update
+  stream?: () => void
+  lease?: ReturnType<typeof setTimeout>
+  busy = false
+  wake?: () => void
+
+  offer = (update: Update) => {
+    if (this.controller.signal.aborted) return
+    if (update === 'resync') this.cursor = undefined
+    else if (typeof update === 'string') this.stream = undefined
+    this.queued = update
+    this.wake?.()
+  }
+
+  async wait() {
+    if (this.queued !== undefined || this.controller.signal.aborted) return
+    await new Promise<void>(resolve => {
+      const timer = setTimeout(resolve, 10000)
+      this.wake = () => { clearTimeout(timer); resolve() }
+    })
+    this.wake = undefined
+  }
+
+  close() {
+    clearTimeout(this.lease)
+    this.controller.abort()
+    this.stream?.()
+    this.wake?.()
+  }
+}
+
+let dispose: (() => void) | undefined
+export function deactivate() {
+  dispose?.()
+  dispose = undefined
+}
+
 export default function activate(api: OrcaWorkerApi) {
-  api.panels.handle('readPanel', async (input, { signal }): Promise<PanelReply> => {
-    // Never accept paths, task commands or panel-supplied project data.
-    if (input !== null) return { kind: 'error' }
-    try {
-      const context = await api.host.call('workspace.readContext', undefined, { signal })
-      if (!context?.workspaceId) return { kind: 'workspace' }
-      // O02 will bind the focused worktree to a scoped Monitor subscription.
-      return { kind: 'unavailable' }
-    } catch (error) {
-      const code = (error as { code?: string } | null)?.code
-      return { kind: code === 'capability_denied' || code === 'not_permitted' ? 'denied' : 'error' }
+  const watches = new Map<string, Watch>()
+  function retire(panel: string, watch: Watch) {
+    if (watches.get(panel) !== watch) return
+    watches.delete(panel)
+    watch.close()
+  }
+
+  let currentFocus: string | undefined
+  async function next(watch: Watch): Promise<PanelReply> {
+    const { signal } = watch.controller
+    if (!watch.stream && watch.queued === undefined) {
+      const binding = await resolveBinding(api, signal)
+      if (signal.aborted) return restart
+      if (typeof binding === 'string') return { kind: binding }
+      if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
+      if (watch.binding && !sameBinding(binding, watch.binding)) return restart
+      watch.binding = binding
+      watch.stream = subscribe(binding, watch.cursor, watch.offer)
     }
-  })
+    await watch.wait()
+    if (signal.aborted) return restart
+    // Check again before delivery and at every heartbeat, including a
+    // replaced checkout or a route revoked while the socket was quiet.
+    if (typeof watch.queued !== 'string') {
+      const current = await resolveBinding(api, signal)
+      if (signal.aborted) return restart
+      if (typeof current === 'string') {
+        watch.stream?.()
+        watch.stream = undefined
+        watch.queued = undefined
+        return { kind: current }
+      }
+      if (!watch.binding || !sameBinding(current, watch.binding)) return restart
+    }
+    const update = watch.queued
+    watch.queued = undefined
+    if (update === undefined) return { kind: 'steady' }
+    if (typeof update === 'string') return { kind: update }
+    watch.cursor = update.cursor
+    return present(update)
+  }
+
+  async function handle(fresh: boolean, input: unknown, { panel, signal }: PanelRequestContext): Promise<PanelReply> {
+    if (input !== null || panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
+      return { kind: 'error' }
+    }
+    if (signal.aborted) return restart
+    const prior = watches.get(panel.id)
+    if (fresh && prior) retire(panel.id, prior)
+    if (!fresh && !prior) return restart
+    const watch = fresh ? new Watch() : prior!
+    if (watch.busy) return { kind: 'error' }
+    watches.set(panel.id, watch)
+    const cancel = () => retire(panel.id, watch)
+    signal.addEventListener('abort', cancel, { once: true })
+    clearTimeout(watch.lease)
+    watch.busy = true
+    let reply: PanelReply = { kind: 'error' }
+    try {
+      reply = await next(watch)
+      return watch.controller.signal.aborted ? restart : reply
+    } catch {
+      return { kind: 'error' }
+    } finally {
+      watch.busy = false
+      signal.removeEventListener('abort', cancel)
+      if (!watch.controller.signal.aborted) {
+        if (['snapshot', 'steady', 'unavailable', 'resync'].includes(reply.kind)) {
+          watch.lease = setTimeout(cancel, 6000)
+        } else cancel()
+      }
+    }
+  }
+
+  const listeners = [
+    api.events.on('workspace.changed', ({ context }) => {
+      const changed = focus(context)
+      if (changed === currentFocus) return
+      currentFocus = changed
+      for (const [id, watch] of watches) {
+        if (watch.binding?.focus !== changed) retire(id, watch)
+      }
+    }),
+    api.panels.handle('readPanel', (input, ctx) => handle(true, input, ctx)),
+    api.panels.handle('followPanel', (input, ctx) => handle(false, input, ctx)),
+  ]
+  dispose = () => {
+    for (const watch of watches.values()) watch.close()
+    watches.clear()
+    for (const listener of listeners) listener.dispose()
+  }
 }

@@ -16,10 +16,14 @@ export type Snapshot = {
   observed: string
   pages: Record<Page, View>
 }
-export type PanelReply = Snapshot | { kind: 'workspace' | 'unavailable' | 'denied' | 'error' }
+export type PanelReply = Snapshot | {
+  kind: 'workspace' | 'unavailable' | 'denied' | 'error' | 'remote' | 'unregistered' |
+    'incompatible' | 'revoked' | 'protocol' | 'restart' | 'resync' | 'steady'
+}
 
 declare module 'orca' {
   interface PluginRequests {
     readPanel: { input: null; output: PanelReply }
+    followPanel: { input: null; output: PanelReply }
   }
 }

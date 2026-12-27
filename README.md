@@ -1,6 +1,6 @@
 # Pyramid Monitor for Orca
 
-An independent, read-only Orca sidebar. The current development build includes the presentation shell for Monitor, Quality and Performance. The packaged worker checks whether Orca has a focused workspace. It shows a disconnected state until the local transport arrives in [O02](https://github.com/KMerdan/pyramid-monitor-orca/issues/2).
+A read-only Orca sidebar for a registered local Git worktree. The worker follows Monitor's [v1 snapshot and subscription protocol](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol). Monitor, Quality and Performance display selected worktree counts and source freshness. Live use depends on the [Monitor service and route publisher](https://github.com/KMerdan/pyramid-monitor/issues/6). The development client has been exercised with a disposable test service.
 
 [Delivery board](https://github.com/users/KMerdan/projects/4/views/6) · [Ready work](https://github.com/users/KMerdan/projects/4/views/3) · [Issues](https://github.com/KMerdan/pyramid-monitor-orca/issues)
 
@@ -13,7 +13,13 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies eight reviewed files from `plugin/`. The package includes the manifest, the worker, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+Only `dist/` is the distributable plugin. The build copies thirteen reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+
+## Connect a workspace
+
+Open the registered worktree in Orca. If the sidebar reports a missing registration or a denied scope, check the grant in Monitor and refresh. For remote workspaces or ordinary folders, switch to a registered local worktree. For a version error, check that Monitor supports v1 snapshots and subscriptions. When the service goes offline the sidebar clears the old view and retries with backoff.
+
+The plugin never installs a service or requests a grant. It requires only Orca's `workspace:read` capability. The trusted Node worker also checks directory metadata, reads one Monitor-owned route file and connects to one fixed Unix socket on macOS or Linux. See the [local connection contract](docs/local-connection.md) for the exact paths, permissions, recovery behavior and service requirements.
 
 ## Preview with synthetic data
 
@@ -32,20 +38,20 @@ npm test
 npm run test:orca
 ```
 
-- `npm test` runs the portable type check, package and capability tests, and browser checks. On a headless Linux runner, install the browser with `npx --no-install playwright install --with-deps chromium`. Set `SCREENSHOTS` to a disposable directory to capture the simulated HTML frames.
+- `npm test` runs the portable type check, package and capability tests, local socket integration tests and browser checks. The socket tests create a disposable home directory and synthetic worktrees. On a headless Linux runner, install the browser with `npx --no-install playwright install --with-deps chromium`. Set `SCREENSHOTS` to a disposable directory to capture the simulated HTML frames, including error states and the worker-backed view.
 - `npm run test:orca` requires the Orca CLI. It regenerates ignored SDK declarations, checks the packaged source against them, runs validate and inspect, tests the built worker with Orca's mock host and runs check. The HTML panel is tested in Chromium. The CLI's component render check does not cover HTML panels.
 - Neither command enables or installs a plugin. Native sidebar, service connection, reconnect and upgrade tests are tracked by [O07](https://github.com/KMerdan/pyramid-monitor-orca/issues/7).
 
 ## Migrating from the development sidebar
 
-Keep the previous development folder available while evaluating this shell. To avoid conflicting registrations, stop the old development watch before switching to a newly approved build. Do not point Orca at the repository root. Inspect `dist/` and review its permissions before any manual loading. The new worker ignores prior interpreter settings and stored worktree fingerprints. It does not copy or delete them or change account hooks. To roll back, stop the new development session and restore the previous trusted folder.
+Keep the previous development folder available while evaluating this client. To avoid conflicting registrations, stop the old development watch before switching to a newly approved build. Do not point Orca at the repository root. Inspect `dist/` and review its permissions before any manual loading. The new worker ignores prior interpreter settings and stored worktree fingerprints. It does not copy or delete them or change account hooks. To roll back, stop the new development session and restore the previous trusted folder.
 
 | Area | Prototype | This repository |
 | --- | --- | --- |
-| Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.1.1 |
+| Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.2.0 |
 | Host access | Workspace, owned settings and storage | Workspace read only. No settings or storage access |
 | Presentation | Chinese navigation, light/dark palette, geometric pyramid | Shared visual language and three read-only page layouts |
-| Data | Direct runtime reads, watchers and metering | Local [Monitor](https://github.com/KMerdan/pyramid-monitor) will supply scoped responses |
+| Data | Direct runtime reads, watchers and metering | Local [Monitor](https://github.com/KMerdan/pyramid-monitor) supplies scoped responses |
 | Analytics | Computed in the sidebar | Engine-owned values. Synthetic examples exercise layout only |
 | Actions | Project selection in Orca | No task mutation, test execution, model launch or hook management |
 

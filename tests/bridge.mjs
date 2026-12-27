@@ -1,26 +1,42 @@
-import activate from '../dist/src/worker.ts'
+import activate, { deactivate } from '../dist/src/worker.ts'
 import assert from 'node:assert/strict'
 
-// Smallest possible host for a black-box call into the built worker.
-export function bridge(readContext) {
-  let handler
+// Stand-in for Orca's two read methods, each caller's own cancellation
+// signal and the exact worker lifecycle. All handlers come from dist.
+export function bridge(readContext, list = () => ({ workspaces: [], truncated: false })) {
+  const handlers = new Map()
   const calls = []
-  activate({
-    panels: { handle(name, fn) {
-      assert.equal(name, 'readPanel')
-      handler = fn
-    } },
-    host: { async call(method) {
-      calls.push(method)
-      assert.equal(method, 'workspace.readContext')
-      return readContext()
-    } },
-  })
+  const listeners = new Set()
+  function start() {
+    activate({
+      events: { on(name, callback) {
+        assert.equal(name, 'workspace.changed')
+        listeners.add(callback)
+        return { dispose() { listeners.delete(callback) } }
+      } },
+      panels: { handle(name, fn) {
+        assert.ok(['readPanel', 'followPanel'].includes(name))
+        assert.ok(!handlers.has(name))
+        handlers.set(name, fn)
+        return { dispose() { handlers.delete(name) } }
+      } },
+      host: { async call(method, input, { signal }) {
+        calls.push(method)
+        assert.equal(input, undefined)
+        assert.ok(signal instanceof AbortSignal)
+        if (method === 'workspace.readContext') return readContext()
+        assert.equal(method, 'workspace.list')
+        return list()
+      } },
+    })
+  }
+  start()
   return {
-    calls,
-    request(name, input) {
-      assert.equal(name, 'readPanel')
-      return handler(input, { signal: new AbortController().signal })
+    calls, start, listeners, handlers, deactivate,
+    change(context) { for (const listener of listeners) listener({ context }) },
+    request(name, input, id = 'left', signal = new AbortController().signal) {
+      const panel = { id, contributionId: 'plan', surface: 'panel' }
+      return handlers.get(name)(input, { panel, signal })
     },
   }
 }
