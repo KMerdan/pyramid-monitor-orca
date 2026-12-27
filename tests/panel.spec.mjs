@@ -37,7 +37,7 @@ test('packaged sidebar presented by an offline, simulated browser host', async t
   }, { simulated: true })
   await page.addScriptTag({ content: axe.source })
   assert.ok(await page.getByText('模拟数据 · 离线预览').isVisible())
-  assert.deepEqual(await page.locator('nav button').allTextContents().then(a => a.map(x => x.trim())), ['监控', '质量', '效能'])
+  assert.deepEqual(await page.locator('nav button').allTextContents().then(a => a.map(x => x.trim())), ['监控', '质量', '效能', '周报'])
   for (const width of [320, 420]) {
     await page.setViewportSize({ width, height: 590 })
     for (const theme of ['light', 'dark']) {

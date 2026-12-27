@@ -92,13 +92,17 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 #empty h1 { margin: 0 }
 nav {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   gap: 4px;
   padding: 8px 0;
   margin-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
-nav button { font-size: 13px }
+nav button { font-size: 13px; padding-inline: 2px; gap: 4px }
+@media (max-width: 320px) {
+  nav button { font-size: 12px; gap: 3px }
+  nav button .icon { width: 15px; height: 15px }
+}
 nav button[aria-current="page"] {
   color: var(--aqua);
   background: color-mix(in srgb, var(--aqua) 12%, var(--base));
@@ -369,3 +373,91 @@ footer { margin-top: 0 }
 #usage-split div:last-child span::before { background: var(--rest) }
 #usage-split bdi { font: 700 clamp(15px,4.75vw,20px)/1.2 var(--num); letter-spacing: -.35px }
 #usage-split:not(:empty) + #note { margin-top: 10px; font-size: 12px }
+
+/* Weekly report view, kept separate from the live snapshot panels. */
+#report-view { margin-top: 12px; display: grid; gap: 14px }
+.report-controls { display: grid; gap: 10px; padding: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 12px }
+.report-banner { margin: 0; font-size: 12px; color: var(--soft) }
+.report-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px }
+.report-nav button, .report-action, .report-secondary {
+  border: 1px solid var(--line);
+  background: var(--base);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+.report-nav button:disabled { opacity: .5; cursor: not-allowed }
+.report-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+@media (max-width: 310px) {
+  .report-fields { grid-template-columns: minmax(0, 1fr) }
+}
+.report-fields label { display: grid; gap: 4px; font-size: 12px; color: var(--soft); min-width: 0 }
+.report-fields input, .report-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--base);
+  color: var(--ink);
+  font: 12.5px/1.3 inherit;
+}
+.report-fields input:focus-visible, .report-fields select:focus-visible, .report-fallback textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.report-body { display: grid; gap: 14px }
+.report-focus, .report-state {
+  --accent: var(--aqua);
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line));
+  background: linear-gradient(115deg, color-mix(in srgb, var(--accent) 8%, var(--raised)), var(--raised));
+  border-radius: 12px;
+}
+.report-focus[data-emphasis="attention"], .report-state[data-emphasis="attention"] { --accent: var(--amber) }
+.report-caption { color: var(--accent); font-size: 13px; font-weight: 600 }
+.report-range { font: 600 12px/1.4 var(--orca-font-mono, ui-monospace, monospace); color: var(--soft) }
+.report-meta { margin-top: 10px; display: grid; gap: 5px; font-size: 12px }
+.report-meta > div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.report-meta dt { color: var(--soft) }
+.report-meta dd { font-weight: 550; text-align: end }
+.report-notice { margin-top: 8px; font-size: 12px; color: var(--blue) }
+.report-copy-bar { margin-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.report-action {
+  color: var(--aqua);
+  border-color: color-mix(in srgb, var(--aqua) 45%, var(--line));
+  padding-inline: 12px;
+}
+.report-copy-status { font-size: 12px; color: var(--soft) }
+.report-fallback { margin-top: 10px; display: grid; gap: 6px }
+.report-fallback label { font-size: 12px; color: var(--soft); font-weight: 600 }
+.report-fallback textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--base);
+  color: var(--ink);
+  font: 12px/1.45 var(--orca-font-mono, ui-monospace, monospace);
+}
+.report-heading { font-size: 15px; margin: 2px 0 0 }
+.report-block { display: grid; gap: 6px; padding: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px }
+.report-block h3 { margin: 0; font-size: 13px; color: var(--blue) }
+.report-subnote { margin: 0; font-size: 12px; color: var(--soft) }
+.report-list { display: grid }
+.report-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+  padding-block: 6px;
+  font-size: 12.5px;
+}
+.report-list > div + div { border-top: 1px solid var(--line) }
+.report-list dt { color: var(--soft) }
+.report-list dd { font-weight: 600; text-align: end }
+.report-disclosures { margin-top: 2px }
+.report-state .report-action { margin-top: 10px }

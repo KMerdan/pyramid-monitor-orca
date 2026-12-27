@@ -13,6 +13,8 @@ const files = [
   'src/performance.ts',
   'src/chart.ts',
   'src/art.ts',
+  'src/report.ts',
+  'src/report-panel.ts',
   'src/panel.css',
   'src/panel.html',
   'src/panel.ts',

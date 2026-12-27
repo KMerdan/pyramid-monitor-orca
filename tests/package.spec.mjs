@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { bridge } from './bridge.mjs'
 
 const files = [
-  'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/quality.ts', 'src/quality-panel.ts', 'src/performance.ts', 'src/chart.ts', 'src/art.ts', 'src/panel.css',
+  'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/quality.ts', 'src/quality-panel.ts', 'src/performance.ts', 'src/chart.ts', 'src/art.ts', 'src/report.ts', 'src/report-panel.ts', 'src/panel.css',
   'src/panel.html', 'src/panel.ts', 'src/view.ts', 'src/worker.ts',
   'src/monitor.ts', 'src/presentation.ts', 'src/protocol.ts', 'src/registration.ts', 'src/wire.ts',
 ]
@@ -29,10 +29,12 @@ test('published artifact has only reviewed assets and no private or development 
         'src/quality-panel.ts': ['./view.ts'],
         'src/performance.ts': ['./view.ts', './outcome.ts', './protocol.ts', './insights.ts'],
         'src/chart.ts': ['./view.ts'],
-        'src/panel.ts': ['./chart.ts', './quality-panel.ts', './art.ts', './view.ts'],
+        'src/report.ts': ['./protocol.ts', './view.ts'],
+        'src/report-panel.ts': ['./view.ts'],
+        'src/panel.ts': ['./chart.ts', './quality-panel.ts', './report-panel.ts', './art.ts', './view.ts'],
         'src/view.ts': ['orca'],
-        'src/worker.ts': ['orca/worker', './monitor.ts', './presentation.ts', './registration.ts', './view.ts'],
-        'src/monitor.ts': ['node:net', './protocol.ts', './registration.ts', './wire.ts'],
+        'src/worker.ts': ['orca/worker', './monitor.ts', './presentation.ts', './protocol.ts', './registration.ts', './report.ts', './view.ts', './wire.ts'],
+        'src/monitor.ts': ['node:net', './protocol.ts', './registration.ts', './report.ts', './wire.ts'],
         'src/protocol.ts': ['./wire.ts', './insights.ts'],
         'src/insights.ts': ['./wire.ts'],
         'src/outcome.ts': ['./protocol.ts', './view.ts', './insights.ts'],

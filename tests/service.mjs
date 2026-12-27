@@ -69,7 +69,10 @@ export async function service(t) {
         const body = JSON.parse(bytes.subarray(4, end))
         bytes = bytes.subarray(end)
         assert.equal(body.jsonrpc, '2.0')
-        assert.doesNotMatch(JSON.stringify(body), /private|session-|host-|\//)
+        const serialized = JSON.stringify(body)
+        assert.doesNotMatch(serialized, /private|session-|host-/)
+        if (body.method !== 'monitor.report') assert.doesNotMatch(serialized, /\//)
+        else assert.doesNotMatch(serialized.replace(/"time_zone":"[^"]*"/, ''), /\//)
         if (body.method === 'monitor.unsubscribe') {
           assert.deepEqual(subscriptions.get(socket), body.params)
           subscriptions.delete(socket)

@@ -1,5 +1,5 @@
 // Panel-facing presentation model. The source owns verdicts, ratios and attribution.
-export type Page = 'monitor' | 'quality' | 'performance'
+export type Page = 'monitor' | 'quality' | 'performance' | 'report'
 export type DisplayRow = { label: string; value: string; percent?: number }
 export type Disclosure = { key: string; title: string; hint: string; lines: [string, string][] }
 export type Quality = {
@@ -57,16 +57,65 @@ export type Snapshot = {
   branch: string
   freshness?: string
   observed: string
-  pages: Record<Page, View>
+  pages: Record<'monitor' | 'quality' | 'performance', View>
+}
+export type ReportRequest = {
+  mode: 'window' | 'active'
+  timeZone: string
+  start?: string
+  end?: string
+  asOf?: string
+}
+export type ReportSection = {
+  title: string
+  rows: [string, string][]
+}
+export type EarlierHistory = 'confirmed' | 'none' | 'unknown'
+export type WeeklyReport = {
+  start: string
+  end: string
+  timeZone: string
+  startUtc: string
+  endUtc: string
+  asOf: string
+  freshness: 'current' | 'stale' | 'unknown'
+  empty: boolean
+  incomplete: boolean
+  cutShort: boolean
+  startsLate: boolean
+  earlierHistory: EarlierHistory
+  continueActiveStart?: string
+  searchNotice?: string
+  caption: string
+  headline: string
+  note: string
+  emphasis: 'normal' | 'attention'
+  activity: ReportSection[]
+  status: {
+    observed: string
+    freshness: string
+    revision: string
+    gitHead: string | null
+    rows: [string, string][]
+  }
+  disclosures: Disclosure[]
+  markdown: string
 }
 export type PanelReply = Snapshot | {
   kind: 'workspace' | 'unavailable' | 'denied' | 'error' | 'remote' | 'unregistered' |
     'incompatible' | 'revoked' | 'protocol' | 'restart' | 'resync' | 'steady'
 }
+export type ReportReply =
+  | { kind: 'report'; report: WeeklyReport }
+  | {
+    kind: 'workspace' | 'unavailable' | 'denied' | 'error' | 'remote' | 'unregistered' |
+      'incompatible' | 'unsupported' | 'revoked' | 'protocol' | 'expired' | 'invalid' | 'restart'
+  }
 
 declare module 'orca' {
   interface PluginRequests {
     readPanel: { input: null; output: PanelReply }
     followPanel: { input: null; output: PanelReply }
+    readReport: { input: ReportRequest; output: ReportReply }
   }
 }

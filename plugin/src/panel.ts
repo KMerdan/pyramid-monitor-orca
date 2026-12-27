@@ -1,7 +1,8 @@
 import { showQuality } from './quality-panel.ts'
+import { createReportPanel } from './report-panel.ts'
 import { chart } from './chart.ts'
 import { artwork } from './art.ts'
-import type { Disclosure, Page, PanelReply, Snapshot } from './view.ts'
+import type { Disclosure, Page, PanelReply, ReportReply, ReportRequest, Snapshot } from './view.ts'
 
 const element = (id: string) => document.getElementById(id)!
 const set = (id: string, value: string) => { element(id).textContent = value }
@@ -27,11 +28,58 @@ let snapshot: Snapshot | undefined
 let updateChart: ReturnType<typeof chart> | undefined
 let page: Page = 'monitor'
 let pending: AbortController | undefined
+let reportPending: AbortController | undefined
+let reportSequence = 0
+let scope: string | undefined
+
+const reportPanel = createReportPanel(
+  element('report-view'),
+  request => { void loadReport(request) },
+  message => set('announce', message),
+)
+
+function cancelReport(resetView = false) {
+  reportSequence++
+  reportPending?.abort()
+  reportPending = undefined
+  if (resetView) reportPanel.reset()
+}
+
+async function loadReport(request: ReportRequest) {
+  const token = ++reportSequence
+  const requestedScope = scope
+  reportPending?.abort()
+  const operation = new AbortController()
+  reportPending = operation
+  reportPanel.setState({
+    kind: 'loading',
+    label: request.mode === 'active' ? '正在查找最近活跃周…' : '正在加载历史周报…',
+  })
+  let reply: ReportReply
+  try {
+    reply = await orca.plugin.request('readReport', request, { signal: operation.signal, timeoutMs: 20000 })
+  } catch {
+    reply = { kind: 'unavailable' }
+  }
+  // Reject stale responses after a rapid week, zone or project switch.
+  if (token !== reportSequence || operation.signal.aborted || requestedScope !== scope) return
+  if (reportPending === operation) reportPending = undefined
+  if (reply.kind === 'report') {
+    reportPanel.setState({ kind: 'report', report: reply.report })
+    set('announce', reply.report.headline)
+  } else {
+    reportPanel.setState({ kind: 'error', reason: reply.kind })
+  }
+}
 
 function clear(reason: keyof typeof messages) {
   snapshot = undefined
   updateChart = undefined
+  cancelReport(true)
+  reportPanel.unmount()
   element('dashboard').hidden = true
+  element('live-view').hidden = false
+  element('report-view').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
   for (const id of ['usage-split','quality-visual','rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
@@ -81,7 +129,6 @@ function disclosures(items: Disclosure[]) {
 }
 
 function render(data: Snapshot) {
-  const view = data.pages[page]
   element('empty').hidden = true
   const dashboard = element('dashboard')
   dashboard.hidden = false
@@ -96,6 +143,17 @@ function render(data: Snapshot) {
   const status = data.freshness ?? '只读'
   set('live', status === '最新快照' ? '实时 · 只读' : status)
   element('live').dataset.fresh = String(status === '最新快照')
+  if (page === 'report') {
+    element('live-view').hidden = true
+    element('report-view').hidden = false
+    prism.remove()
+    reportPanel.mount()
+    return
+  }
+  element('live-view').hidden = false
+  element('report-view').hidden = true
+  reportPanel.unmount()
+  const view = data.pages[page]
   set('marker', view.marker ?? '')
   set('section-note', view.workflow ? view.workflow.summary + ' · ' + view.workflow.current : '')
   set('caption', view.caption)
@@ -200,21 +258,27 @@ async function refresh() {
 for (const button of buttons) {
   button.addEventListener('click', () => {
     if (!snapshot) return
-    page = button.dataset.page as Page
+    const next = button.dataset.page as Page
+    if (next !== 'report') cancelReport(false)
+    page = next
     render(snapshot)
   })
 }
-element('refresh').addEventListener('click', refresh)
-let scope: string | undefined
+element('refresh').addEventListener('click', () => {
+  if (page === 'report') cancelReport(true)
+  void refresh()
+})
 const listener = orca.on('workspace.changed', ({ context }) => {
   const key = JSON.stringify([context?.workspaceId, context?.branch])
   if (key === scope) return
   scope = key
   page = 'monitor'
+  cancelReport(true)
   void refresh()
 })
 window.addEventListener('pagehide', () => {
   pending?.abort()
+  cancelReport(true)
   listener.dispose()
   clear('loading')
 }, { once: true })

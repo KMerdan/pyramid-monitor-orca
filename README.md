@@ -1,6 +1,6 @@
 # Pyramid Monitor for Orca
 
-A read-only Orca sidebar for a registered local Git worktree. The worker follows Monitor's [v1 snapshot and subscription protocol](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol). Monitor shows the next outcome, workflow and blockers. Quality separates current evidence from audit history. Performance keeps measured, estimated and unassigned tokens distinct across stages, roles and sessions. Live use depends on the [Monitor service and route publisher](https://github.com/KMerdan/pyramid-monitor/issues/6). The packaged worker has been exercised with a local daemon and synthetic records. [Performance](docs/panels.md#performance) separates worktree usage from Pyramid attribution and lists the selected data sources. Enable [ordinary session history](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history) in Monitor for these measurements.
+A read-only Orca sidebar for a registered local Git worktree. The worker follows Monitor's [v1 snapshot and subscription protocol](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol). Monitor shows the next outcome, workflow and blockers. Quality separates current evidence from audit history. Performance keeps measured, estimated and unassigned tokens distinct across stages, roles and sessions. Weekly report reads historical calendar intervals through `monitor.report`, keeping interval activity separate from live status and letting the user copy a sanitized Markdown summary. Live use depends on the [Monitor service and route publisher](https://github.com/KMerdan/pyramid-monitor/issues/6). The packaged worker has been exercised with a local daemon and synthetic records. [Performance](docs/panels.md#performance) separates worktree usage from Pyramid attribution and lists the selected data sources. Enable [ordinary session history](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history) in Monitor for these measurements.
 
 [Delivery board](https://github.com/users/KMerdan/projects/4/views/6) · [Ready work](https://github.com/users/KMerdan/projects/4/views/3) · [Issues](https://github.com/KMerdan/pyramid-monitor-orca/issues)
 
@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies nineteen reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+Only `dist/` is the distributable plugin. The build copies twenty-one reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
 
 ## Connect a workspace
 
@@ -50,9 +50,9 @@ Keep the previous development folder available while evaluating this client. To 
 | --- | --- | --- |
 | Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.2.0 |
 | Host access | Workspace, owned settings and storage | Workspace read only. No settings or storage access |
-| Presentation | Chinese navigation, light/dark palette, geometric pyramid | Shared visual language and three read-only page layouts |
+| Presentation | Chinese navigation, light/dark palette, geometric pyramid | Shared visual language and four read-only page layouts |
 | Data | Direct runtime reads, watchers and metering | Local [Monitor](https://github.com/KMerdan/pyramid-monitor) supplies scoped responses |
 | Analytics | Computed in the sidebar | Engine-owned values. Synthetic examples exercise layout only |
 | Actions | Project selection in Orca | No task mutation, test execution, model launch or hook management |
 
-[Pyramid Task](https://github.com/KMerdan/pyramid-task) retains planning, routing, evidence, native views and acceptance. Orca owns session management. The [panel guide](docs/panels.md) covers the evidence behind each view. Weekly report interactions are tracked in [O06](https://github.com/KMerdan/pyramid-monitor-orca/issues/6).
+[Pyramid Task](https://github.com/KMerdan/pyramid-task) retains planning, routing, evidence, native views and acceptance. Orca owns session management. The [panel guide](docs/panels.md) covers the evidence behind each view, including the read-only weekly report implemented for [O06](https://github.com/KMerdan/pyramid-monitor-orca/issues/6).

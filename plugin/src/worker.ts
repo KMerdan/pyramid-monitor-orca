@@ -1,8 +1,11 @@
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
-import { subscribe, type Update } from './monitor.ts'
+import { requestReport, subscribe, type Update } from './monitor.ts'
 import { present } from './presentation.ts'
+import { parseInstant } from './protocol.ts'
 import { matchingBranch, focus, resolveBinding, sameBinding, type Binding } from './registration.ts'
-import type { PanelReply } from './view.ts'
+import { currentWeek, defaultWeek, formatInstant, presentReport, shiftDate, validDate, validTimeZone, windowBounds } from './report.ts'
+import type { PanelReply, ReportReply } from './view.ts'
+import { fields } from './wire.ts'
 
 const restart = { kind: 'restart' } as const
 
@@ -51,10 +54,17 @@ export function deactivate() {
 
 export default function activate(api: OrcaWorkerApi) {
   const watches = new Map<string, Watch>()
+  const reports = new Map<string, AbortController>()
   function retire(panel: string, watch: Watch) {
     if (watches.get(panel) !== watch) return
     watches.delete(panel)
     watch.close()
+  }
+  function cancelReport(panel: string, controller?: AbortController) {
+    const active = reports.get(panel)
+    if (!active || (controller && active !== controller)) return
+    reports.delete(panel)
+    active.abort()
   }
 
   let currentFocus: string | undefined
@@ -124,6 +134,73 @@ export default function activate(api: OrcaWorkerApi) {
     }
   }
 
+  function parseReportInput(input: unknown) {
+    try {
+      fields(input, ['mode', 'timeZone'], ['start', 'end', 'asOf'])
+    } catch {
+      return
+    }
+    const { mode, timeZone, start, end, asOf } = input
+    if ((mode !== 'window' && mode !== 'active') || !validTimeZone(timeZone)) return
+    if (start === undefined && end !== undefined) return
+    let cutoff: string
+    if (asOf === undefined) {
+      cutoff = formatInstant(new Date().toISOString())
+    } else {
+      if (typeof asOf !== 'string' || !parseInstant(asOf)) return
+      cutoff = formatInstant(asOf)
+    }
+    let range
+    if (start === undefined) {
+      range = mode === 'active' ? currentWeek(cutoff, timeZone) : defaultWeek(cutoff, timeZone)
+    } else {
+      if (!validDate(start)) return
+      const finish = end === undefined ? shiftDate(start, 7) : end
+      if (!validDate(finish)) return
+      range = { start, end: finish, time_zone: timeZone }
+    }
+    if (!windowBounds(range)) return
+    return { mode, asOf: cutoff, window: range } as const
+  }
+
+  async function handleReport(input: unknown, { panel, signal }: PanelRequestContext): Promise<ReportReply> {
+    if (panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
+      return { kind: 'error' }
+    }
+    const query = parseReportInput(input)
+    if (!query) return { kind: 'invalid' }
+    if (signal.aborted) return restart
+    cancelReport(panel.id)
+    const controller = new AbortController()
+    reports.set(panel.id, controller)
+    const abort = () => cancelReport(panel.id, controller)
+    signal.addEventListener('abort', abort, { once: true })
+    try {
+      const binding = await resolveBinding(api, controller.signal)
+      if (controller.signal.aborted) return restart
+      if (typeof binding === 'string') return { kind: binding }
+      if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
+      const outcome = await requestReport(binding, query, controller.signal)
+      if (controller.signal.aborted) return restart
+      if (outcome.kind !== 'report') return outcome
+      // Re-verify scope binding before returning a historical report.
+      const current = await resolveBinding(api, controller.signal)
+      if (controller.signal.aborted) return restart
+      if (typeof current === 'string') return { kind: current }
+      if (!sameBinding(current, binding)) return restart
+      try {
+        return { kind: 'report', report: presentReport(outcome.reading, outcome.search) }
+      } catch {
+        return { kind: 'protocol' }
+      }
+    } catch {
+      return { kind: 'error' }
+    } finally {
+      signal.removeEventListener('abort', abort)
+      if (reports.get(panel.id) === controller) reports.delete(panel.id)
+    }
+  }
+
   const listeners = [
     api.events.on('workspace.changed', ({ context }) => {
       const changed = focus(context)
@@ -132,13 +209,17 @@ export default function activate(api: OrcaWorkerApi) {
       for (const [id, watch] of watches) {
         if (watch.binding?.focus !== changed) retire(id, watch)
       }
+      for (const id of [...reports.keys()]) cancelReport(id)
     }),
     api.panels.handle('readPanel', (input, ctx) => handle(true, input, ctx)),
     api.panels.handle('followPanel', (input, ctx) => handle(false, input, ctx)),
+    api.panels.handle('readReport', (input, ctx) => handleReport(input, ctx)),
   ]
   dispose = () => {
     for (const watch of watches.values()) watch.close()
     watches.clear()
+    for (const controller of reports.values()) controller.abort()
+    reports.clear()
     for (const listener of listeners) listener.dispose()
   }
 }
