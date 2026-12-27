@@ -34,7 +34,7 @@ function clear(reason: keyof typeof messages) {
   element('dashboard').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
-  for (const id of ['quality-visual','rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
+  for (const id of ['usage-split','quality-visual','rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
   element('branch').removeAttribute('title')
   for (const id of ['project', 'branch', 'caption', 'headline', 'note', 'section', 'observed']) {
     set(id, '')
@@ -100,6 +100,23 @@ function render(data: Snapshot) {
   set('section-note', view.workflow ? view.workflow.summary + ' · ' + view.workflow.current : '')
   set('caption', view.caption)
   set('headline', view.headline)
+  const split = element('usage-split')
+  split.replaceChildren()
+  const amounts = view.performance?.split
+  if (amounts) {
+    if (amounts.total > 0) {
+      const meter = document.createElement('progress')
+      meter.max = amounts.total
+      meter.value = amounts.linked
+      meter.setAttribute('aria-label','Pyramid 占工作树实测的比例')
+      split.append(meter)
+    }
+    for (const [name,value] of [['Pyramid',amounts.linked],['未归因',amounts.rest]] as const) {
+      const cell = document.createElement('div')
+      cell.append(textTag('span',name),textTag('bdi',value.toLocaleString('en-US')))
+      split.append(cell)
+    }
+  }
   set('note', view.note)
   set('section', view.section)
   element('focus').dataset.emphasis = view.emphasis

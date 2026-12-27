@@ -336,3 +336,36 @@ footer { margin-top: 0 }
 .chart .data-list .bar-facts { border-left: 3px solid var(--rail) }
 .chart svg { cursor: pointer }
 .chart .reading { fill: var(--ink); font: 650 12px var(--num) }
+
+/* The two amounts partition the observed total above them. */
+#dashboard[data-page="performance"] #focus { margin-bottom: 15px }
+#dashboard[data-page="performance"] #headline {
+  font: 750 clamp(23px,7.3vw,32px)/1.18 var(--num);
+  letter-spacing: -.7px;
+}
+#usage-split:empty { display: none }
+#usage-split {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  margin-block: 12px 8px;
+  gap: 8px 14px;
+  --linked: var(--aqua);
+  --rest: var(--blue);
+}
+#usage-split progress {
+  position: static;
+  grid-column: 1 / -1;
+  height: 7px;
+  --tier: var(--linked);
+  --rail: var(--rest);
+}
+#usage-split div { display: grid; gap: 2px }
+#usage-split div:last-child { text-align: right }
+#usage-split span { font-size: 12px; color: var(--soft); font-weight: 550 }
+#usage-split span::before {
+  content: ''; display: inline-block; width: 8px; height: 8px;
+  margin-right: 6px; border-radius: 2px; background: var(--linked);
+}
+#usage-split div:last-child span::before { background: var(--rest) }
+#usage-split bdi { font: 700 clamp(15px,4.75vw,20px)/1.2 var(--num); letter-spacing: -.35px }
+#usage-split:not(:empty) + #note { margin-top: 10px; font-size: 12px }

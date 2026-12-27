@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
-import { sample } from '../dev/sample.ts'
+import { sample, observed } from '../dev/sample.ts'
 import { mount } from '../dev/host.mjs'
 import { present } from '../dist/src/presentation.ts'
 import { details } from '../dist/src/insights.ts'
@@ -113,6 +113,65 @@ test('interactive 3D, 2D and text alternatives at narrow widths, without motion'
     await page.keyboard.press('End')
     assert.equal(await page.locator('.bar-keys button').first().textContent(),'会话 16')
     await capture('pagination')
+    await page.close()
+  }
+})
+
+test('only a confirmed partition and known families reach the frame', () => {
+  const reading=observed()
+  reading.metrics.set('model.private-host',{state:'known',value:123})
+  const view=present(reading).pages.performance
+  assert.deepEqual(view.performance.split,{total:150,linked:125,rest:25})
+  assert.deepEqual(view.performance.provider.bars.map(b=>b.measured),[115,20,15])
+  assert.match(JSON.stringify(view.disclosures),/Codex · Claude Code · OpenCode/)
+  assert.match(present(sample({},{'meter.codex':1})).pages.performance.caption,/临时 Worker/)
+  assert.deepEqual(view.performance.model.bars.map(b=>b.title),['GPT-5 Codex','Opus','其他'])
+  assert.doesNotMatch(JSON.stringify(view),/private-host/)
+  assert.equal(present(sample()).pages.performance.performance.split,undefined)
+  reading.metrics.set('pyramid_tokens',{value:150,state:'known'})
+  assert.equal(present(reading).pages.performance.performance.split,undefined)
+  reading.metrics.set('measured_tokens',{value:null,state:'unavailable'})
+  assert.equal(present(reading).pages.performance.performance.split,undefined)
+})
+
+test('usage split, local history, tab switching and live updates stay in the sidebar',async t=>{
+  const browser=await chromium.launch()
+  t.after(()=>browser.close())
+  for (const width of [280,320,420,620]){
+    const page=await browser.newPage({viewport:{width,height:820},colorScheme:width>320?'light':'dark'})
+    page.setDefaultTimeout(4000)
+    let reply=present(observed())
+    await mount(page,()=>reply,{simulated:true})
+    const capture=async name=>{
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
+      if(!process.env.SCREENSHOTS)return
+      mkdirSync(process.env.SCREENSHOTS,{recursive:true})
+      await page.screenshot({path:process.env.SCREENSHOTS+'/usage-'+width+'-'+name+'.png',fullPage:true})
+    }
+    await page.locator('button[data-page="performance"]').first().click()
+    assert.equal(await page.locator('#usage-split').textContent(),'Pyramid125未归因25')
+    assert.equal(await page.locator('#usage-split progress').getAttribute('max'),'150')
+    await capture('split')
+    await page.locator('[data-key="provider"]').click()
+    assert.match(await page.locator('.bar-keys').textContent(),/CodexClaude CodeOpenCode/)
+    await capture('provider')
+    await page.locator('[data-key="model"]').click()
+    await page.getByText('输入与输出',{exact:true}).click()
+    assert.match(await page.locator('#disclosures').textContent(),/其中缓存读取60输出40其中推理6/)
+    await capture('model')
+    await page.locator('button[data-page="quality"]').click()
+    assert.equal(await page.locator('#usage-split').textContent(),'')
+    reply=present(sample({series:[{dimension:'phase',label:'unclassified',measured:120500}]},
+      {measured_tokens:120500,pyramid_tokens:0,unassigned_tokens:120500,estimated_tokens:null,
+       'provider.codex':104500,'provider.claude':16000}))
+    await page.locator('#refresh').click()
+    await page.locator('button[data-page="performance"]').click()
+    await page.locator('[data-key="provider"][aria-pressed="true"]').waitFor()
+    assert.equal(await page.locator('#usage-split').textContent(),'Pyramid0未归因120,500')
+    await capture('history')
+    await page.locator('[data-key="phase"]').click()
+    assert.equal(await page.locator('.chart svg').count(),0)
+    assert.match(await page.locator('.chart-hint').first().textContent(),/无法按阶段归类/)
     await page.close()
   }
 })

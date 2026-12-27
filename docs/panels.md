@@ -35,7 +35,26 @@ Only the runtime can enforce a gate. This panel never runs tests.
 
 ## Performance
 
-Choose 阶段, 角色 or 会话. Use Tab to reach a chart category. Arrow keys
+The first number is the worktree's observed total or, when no measured
+amount is available, a separately labelled estimate. With a verified
+partition the card shows the measured amount linked to the current
+Pyramid plan and the unassigned remainder. The two values add up to the
+observed total. A linked zero means no observed tokens were matched.
+Older services can omit this split. The panel never reconstructs it from
+phase bars.
+
+Use 用量来源 to see the daemon's explicitly selected inputs and missing
+evidence. 输入与输出 lists cached reads within inputs and reasoning within
+outputs. Unknown subsets can coexist with a known total. The worker has
+no access to the history locations through this protocol. Configure
+[history inputs in Monitor](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)
+separately from the temporary worker hook.
+
+Choose 阶段, 角色 or 会话. 来源 groups by agent and 模型 by model family
+when these metrics are available. If all observed usage is unassigned,
+the first view prefers sources, then sessions. Labels come from fixed
+lists. A custom model falls under 其他 and an omitted one under 未记录.
+ Use Tab to reach a chart category. Arrow keys
 move between categories, and Home and End jump to the ends. The 3D and
 2D plots share a linear scale. 数据 shows all exact amounts in text.
 A dash means unknown. Zero is a reported value. A role's success fraction
@@ -52,7 +71,7 @@ turns and other-plan links where Monitor has those counts.
 
 Run `npm run preview` or `npm run preview -- --light`. The banner marks
 synthetic data. Run `SCREENSHOTS=./screenshots npm test` to capture
-the packaged frames at 320 and 420 px. The [fixture](../dev/sample.ts)
+the packaged frames, including Performance at 280, 320, 420 and 620 px. The [fixture](../dev/sample.ts)
 exercises combinations that a 5.3.0 project may never provide.
 
 | Example | Expected reading |
@@ -62,6 +81,13 @@ exercises combinations that a 5.3.0 project may never provide.
 | Phase | 100 planning + 15 testing + 10 advice + 25 unassigned = 150 measured. Execution has an independent estimate of 120. Audit is unknown. |
 | Role | The executor used the 100 planning tokens. The planner owns the execution estimate. A separate tester outcome example has one success in two counted attempts and one omitted. |
 | Session | 115 + 35 = 150 measured. Shared turns account for 14 unassigned tokens and foreign-plan links for 11. |
+
+For a cross-repository smoke test, build both products and run
+`node --experimental-strip-types tests/daemon.mjs /absolute/path/to/monitord`.
+It launches the supplied daemon with a disposable home, two worktrees and
+synthetic session records. The packaged worker should see 100, then 140
+after an append, unknown for the second project, and 140 again on return.
+Only the Orca host methods are simulated.
 
 The package excludes the development bridge and fixtures. CI captures
 Chromium frames using a simulated host. Native sidebar acceptance is

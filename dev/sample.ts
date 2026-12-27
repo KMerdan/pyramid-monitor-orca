@@ -56,4 +56,14 @@ export function sample(overrides: Details = {}, amounts: Record<string, number |
   }
 }
 
-export const simulated = present(sample(), 'feature/refunds')
+export function observed() {
+  const reading=sample({},{
+    'history.codex':1,'history.claude':1,'history.opencode':1,'meter.codex':1,'meter.receipts':1,
+    pyramid_tokens:125, input_tokens:110, output_tokens:40, cached_input_tokens:60,
+    reasoning_output_tokens:6, 'provider.codex':115,'provider.claude':20,'provider.opencode':15,
+    'model.gpt-5-codex':115,'model.claude-opus':20,'model.other':15,
+  })
+  return reading
+}
+
+export const simulated = present(observed(), 'feature/refunds')

@@ -1,8 +1,8 @@
 import type { Bar, Performance } from './view.ts'
 
-type Axis = 'phase' | 'role' | 'session'
+type Axis = 'phase' | 'role' | 'session' | 'provider' | 'model'
 type Mode = '3D' | '2D' | '数据'
-const labels: Record<Axis,string> = {phase:'阶段',role:'角色',session:'会话'}
+const labels: Record<Axis,string> = {phase:'阶段',role:'角色',session:'会话',provider:'来源',model:'模型'}
 const format = (n?: number, partial?: boolean) =>
   n == null ? '未知' : n.toLocaleString('en-US') + (partial ? '（部分）' : '')
 const ticks = new Intl.NumberFormat('en-US',{ notation:'compact', maximumSignificantDigits:3 })
@@ -109,7 +109,11 @@ function facts(b:Bar) {
 }
 
 export function chart(root: HTMLElement, data: Performance) {
-  let axis:Axis='phase'
+  // Sessions without a workflow link should still open on useful evidence.
+  const preferred = (p:Performance): Axis => p.split?.linked===0 && p.split.total>0 ?
+    p.provider.bars.length ? 'provider' : p.session.bars.length ? 'session' : 'phase' : 'phase'
+  let axis:Axis=preferred(data)
+  let picked=false
   let mode:Mode='3D'
   let selection=0
   function selectLead() {
@@ -135,11 +139,16 @@ export function chart(root: HTMLElement, data: Performance) {
     axes.setAttribute('role','group')
     axes.setAttribute('aria-label','统计维度')
     for(const key of Object.keys(labels) as Axis[]) {
-      axes.append(button(key,labels[key],axis===key,()=>{axis=key;selectLead()}))
+      if ((key==='provider' || key==='model') && !data[key].bars.length) continue
+      axes.append(button(key,labels[key],axis===key,()=>{picked=true;axis=key;selectLead()}))
     }
     panel.append(axes)
     const legend=el('div','legend')
-    legend.append(el('span','meter','实测 '+data.measured),el('span','estimate','估算 '+data.estimated))
+    const host=axis==='provider' || axis==='model'
+    const scoped=axis==='phase' && data.split
+    legend.append(el('span','meter',scoped ? '已归因 '+scoped.linked.toLocaleString('en-US') : '实测 '+data.measured))
+    if (!host && data.estimated!=='未知') legend.append(el('span','estimate','估算 '+data.estimated))
+    if (axis==='model') legend.append(el('span','chart-hint','按模型系列'))
     panel.append(legend)
     const controls=el('div','chart-tools')
     const modes=el('div','modes')
@@ -159,7 +168,7 @@ export function chart(root: HTMLElement, data: Performance) {
       const table=el('div','data-list')
       for (const b of bars) table.append(facts(b))
       panel.append(table)
-    } else if (bars.length) {
+    } else if (bars.length && (!data.split || bars.some(b=>b.measured!=null || b.estimate!=null))) {
       panel.append(plot(slice,selection-offset,mode==='3D', i => {
         selection = i + offset
         draw('bar'+selection)
@@ -207,6 +216,12 @@ export function chart(root: HTMLElement, data: Performance) {
     const focus = active instanceof HTMLElement && root.contains(active) ? active.dataset.key : undefined
     const title=data[axis].bars[selection]?.title
     data=next
+    if (!picked || ((axis==='provider' || axis==='model') && !data[axis].bars.length)) {
+      axis=preferred(data)
+      selectLead()
+      draw(focus)
+      return
+    }
     selection=axis==='session' ? 0 : data[axis].bars.findIndex(b=>b.title===title)
     if (selection<0) selectLead()
     draw(focus)

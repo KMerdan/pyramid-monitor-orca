@@ -31,6 +31,9 @@ export type Performance = {
   phase: Group
   role: Group
   session: Group
+  provider: Group
+  model: Group
+  split?: { total: number; linked: number; rest: number }
   hidden?: number
   estimated: string
   measured: string
