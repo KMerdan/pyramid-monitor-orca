@@ -210,8 +210,8 @@ test('a registration removed during a read prevents delivery before the next hea
 test('a service cannot negotiate above the version offered by the worker', async t => {
   const s = await service(t)
   const panel = s.host.request('readPanel', null)
-  s.reply(await s.take('hello', { major: 1, minor: 0 }), {
-    kind: 'hello', major: 1, minor: 1, capabilities: ['snapshot', 'subscribe', 'cancel'],
+  s.reply(await s.take('hello', { major: 1, minor: 1 }), {
+    kind: 'hello', major: 1, minor: 2, capabilities: ['snapshot', 'subscribe', 'cancel'],
   })
   assert.deepEqual(await panel, { kind: 'protocol' })
   assert.deepEqual(s.active(), [])

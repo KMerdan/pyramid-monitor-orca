@@ -1,5 +1,5 @@
 import { artwork } from './art.ts'
-import type { Page, PanelReply, Snapshot } from './view.ts'
+import type { Disclosure, Page, PanelReply, Snapshot } from './view.ts'
 
 const element = (id: string) => document.getElementById(id)!
 const set = (id: string, value: string) => { element(id).textContent = value }
@@ -30,7 +30,7 @@ function clear(reason: keyof typeof messages) {
   element('dashboard').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
-  element('rows').replaceChildren()
+  for (const id of ['rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
   element('branch').removeAttribute('title')
   for (const id of ['project', 'branch', 'caption', 'headline', 'note', 'section', 'observed']) {
     set(id, '')
@@ -39,6 +39,41 @@ function clear(reason: keyof typeof messages) {
   set('message', message)
   set('recovery', hint)
   set('announce', message)
+}
+
+function textTag(tag: string, text: string) {
+  const item = document.createElement(tag)
+  item.textContent = text
+  return item
+}
+
+// Preserve the open state and summary node during updates. An incoming
+// snapshot should never steal keyboard focus or close a reader's place.
+function disclosures(items: Disclosure[]) {
+  const root = element('disclosures')
+  const active = document.activeElement
+  const old = new Map(Array.from(root.querySelectorAll('details'), e => [e.dataset.key, e]))
+  const next = items.map(item => {
+    const key = page + '-' + item.key
+    const details = old.get(key) ?? document.createElement('details')
+    details.dataset.key = key
+    const summary = details.querySelector('summary') ?? document.createElement('summary')
+    summary.replaceChildren(textTag('span',item.title), textTag('small',item.hint))
+    const body = document.createElement('div')
+    for (const [label,value] of item.lines) {
+      const line = document.createElement('div')
+      line.append(textTag('span',label),textTag('bdi',value))
+      body.append(line)
+    }
+    details.replaceChildren(summary,body)
+    return details
+  })
+  const restore = root.contains(active)
+  root.replaceChildren(...next)
+  if (restore && active instanceof HTMLElement) {
+    const target = active.isConnected ? active : buttons.find(b => b.dataset.page === page)
+    target?.focus({ preventScroll: true })
+  }
 }
 
 function render(data: Snapshot) {
@@ -54,12 +89,19 @@ function render(data: Snapshot) {
   set('branch', data.branch)
   element('branch').title = data.branch
   set('observed', data.observed)
+  const status = data.freshness ?? '只读'
+  set('live', status === '最新快照' ? '实时 · 只读' : status)
+  element('live').dataset.fresh = String(status === '最新快照')
+  set('marker', view.marker ?? '')
+  set('section-note', view.workflow ? view.workflow.summary + ' · ' + view.workflow.current : '')
   set('caption', view.caption)
   set('headline', view.headline)
   set('note', view.note)
   set('section', view.section)
   element('focus').dataset.emphasis = view.emphasis
-  set('announce', view.headline)
+  if (element('announce').textContent !== view.headline) set('announce', view.headline)
+  disclosures(view.disclosures ?? [])
+  element('visual').replaceChildren()
   if (page === 'monitor') element('breakdown').prepend(prism)
   else prism.remove()
   element('rows').replaceChildren(...view.rows.map(({ label, value, percent }) => {

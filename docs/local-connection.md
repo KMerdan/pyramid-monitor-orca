@@ -54,9 +54,13 @@ edits or deletes these entries.
    displays the service's freshness and UTC observation time, plus selected
    worktree counts. A partial value stays labeled partial. Missing and
    unavailable counts display as unknown. A known zero remains zero. The
-   worker drops unknown metric names and omits all host and service IDs,
-   branches, paths, terminal metadata and error text. No session statistics
-   are inferred from worktree totals.
+   worker drops unknown metrics, routing and terminal IDs, paths and error
+   text. It offers v1.1 and accepts v1.0 without details. A current v1.1
+   snapshot with the negotiated `insights` capability may supply numbered
+   plan and task labels, Git prefixes, five recent events and up to 16
+   session positions. The worker only shows a local branch name if its
+   symbolic HEAD digest matches the current reading. No branch names are
+   sent to Monitor. Session numbers apply only within one reading.
 
 ## Subscription lifecycle
 

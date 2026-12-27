@@ -1,7 +1,11 @@
 // Panel-facing presentation model. The source owns verdicts, ratios and attribution.
 export type Page = 'monitor' | 'quality' | 'performance'
-type DisplayRow = { label: string; value: string; percent?: number }
-type View = {
+export type DisplayRow = { label: string; value: string; percent?: number }
+export type Disclosure = { key: string; title: string; hint: string; lines: [string, string][] }
+export type View = {
+  disclosures?: Disclosure[]
+  workflow?: { current: string; summary: string }
+  marker?: string
   caption: string
   headline: string
   note: string
@@ -13,6 +17,7 @@ export type Snapshot = {
   kind: 'snapshot'
   project: string
   branch: string
+  freshness?: string
   observed: string
   pages: Record<Page, View>
 }

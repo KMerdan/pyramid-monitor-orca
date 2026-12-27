@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { constants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
@@ -7,7 +8,7 @@ import { getuid } from 'node:process'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { check, fields, key, parseObject } from './wire.ts'
 
-export type Binding = { focus: string; worktree: string; socket: string; identity: string }
+export type Binding = { branchName?: string; focus: string; worktree: string; socket: string; identity: string }
 type Failure = 'workspace' | 'remote' | 'unregistered' | 'denied' | 'unavailable' | 'error'
 
 export function focus(context: { workspaceId?: string; branch: string } | null) {
@@ -83,7 +84,7 @@ export async function resolveBinding(api: OrcaWorkerApi, signal: AbortSignal): P
     if (!endpoint) return 'unavailable'
     privateEntry(endpoint, 0o600)
     if (!endpoint.isSocket()) return 'denied'
-    return { ...match, focus: focus(context), socket }
+    return { ...match, focus: focus(context), socket, branchName: context.branch }
   } catch (error) {
     const code = (error as { code?: string } | null)?.code
     return code === 'capability_denied' || code === 'not_permitted' ? 'denied' : 'error'
@@ -92,4 +93,14 @@ export async function resolveBinding(api: OrcaWorkerApi, signal: AbortSignal): P
 
 export function sameBinding(a: Binding, b: Binding) {
   return a.worktree === b.worktree && a.focus === b.focus && a.socket === b.socket && a.identity === b.identity
+}
+
+// Only an already visible branch with a matching symbolic HEAD may be
+// displayed. No host branch or path is sent to the service.
+export function matchingBranch(binding: Binding | undefined, fingerprint?: string) {
+  const name = binding?.branchName
+  if (!fingerprint || !name || !/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,119}$/.test(name) ||
+      name.includes('..') || name.includes('//')) return
+  const digest = createHash('sha256').update('ref: refs/heads/' + name).digest('hex')
+  if (digest.slice(0, 12) === fingerprint) return name
 }

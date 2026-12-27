@@ -6,6 +6,8 @@ const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const files = [
   'NOTICE',
   'orca-plugin.json',
+  'src/insights.ts',
+  'src/outcome.ts',
   'src/art.ts',
   'src/panel.css',
   'src/panel.html',

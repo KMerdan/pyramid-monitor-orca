@@ -1,9 +1,11 @@
+import { outcome } from './outcome.ts'
 import type { Reading } from './protocol.ts'
 import type { Snapshot } from './view.ts'
 
 // Render only selected, already-scoped counts. Do not send service keys,
 // cursors, host identifiers, paths or unrecognized metrics into the frame.
-export function present({ metrics, asOf, freshness }: Reading): Snapshot {
+export function present(data: Reading, branchName?: string): Snapshot {
+  const { metrics, asOf, freshness, insights: facts } = data
   function count(name: string) {
     const data = metrics.get(name)
     if (!data || data.state === 'unavailable') return '未知'
@@ -13,13 +15,14 @@ export function present({ metrics, asOf, freshness }: Reading): Snapshot {
   const emphasis = freshness === 'current' ? 'normal' : 'attention'
   return {
     kind: 'snapshot',
-    project: '当前工作区',
-    branch: '本机工作树',
+    project: facts?.plan ?? '当前工作区',
+    freshness: status,
+    branch: branchName ?? (facts?.branch ? '分支 ' + facts.branch.slice(0, 7) : '本机工作树'),
     observed: asOf.slice(0, 10) + ' ' + asOf.slice(11, 19) + ' UTC',
     pages: {
-      monitor: {
-        caption: status, headline: '任务进度', emphasis, section: '工作树汇总',
-        note: '所有会话共享这份工作树快照。',
+      monitor: outcome(data) ?? {
+        caption: status, headline: freshness === 'current' ? '任务进度' : '等待确认当前进度', emphasis, section: '工作树汇总',
+        note: freshness === 'current' ? '当前数据未提供运行时建议。' : '仅显示上次读取的记录，当前建议尚未确认。',
         rows: [
           { label: '已实现', value: count('implemented') },
           { label: '待处理', value: count('pending') },

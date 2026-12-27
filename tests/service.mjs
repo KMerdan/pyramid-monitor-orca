@@ -107,7 +107,7 @@ export async function service(t) {
   const reply = ({ socket, id }, result) => socket.write(packet({ jsonrpc: '2.0', id, result }))
   const fail = ({ socket, id }, code, message) => socket.write(packet({ jsonrpc: '2.0', id, error: { code, message } }))
   async function hello() {
-    const request = await take('hello', { major: 1, minor: 0 })
+    const request = await take('hello', { major: 1, minor: 1 })
     reply(request, { kind: 'hello', major: 1, minor: 0, capabilities: ['snapshot', 'subscribe', 'cancel', 'future'], extensions: { optional: true } })
     return request.socket
   }

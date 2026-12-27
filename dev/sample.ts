@@ -1,49 +1,56 @@
-import type { Snapshot } from '../plugin/src/view.ts'
+import { present } from '../plugin/src/presentation.ts'
+import type { Reading, Metric } from '../plugin/src/protocol.ts'
+import type { Details } from '../plugin/src/insights.ts'
 
-// Hand-authored layout data. These values never originate from a workspace.
-export const simulated: Snapshot = {
-  kind: 'snapshot',
-  project: '订单服务',
-  branch: 'demo/refunds',
-  observed: '周三 14:32',
-  pages: {
-    monitor: {
-      caption: '下一步',
-      headline: '验证退款流程',
-      note: '还差一项退款超时测试，完成后可提交复核。',
-      emphasis: 'normal',
-      section: '交付进度',
-      rows: [
-        { label: '验收关卡', value: '1 / 2', percent: 50 },
-        { label: '已验证', value: '6 / 8', percent: 75 },
-        { label: '已实现', value: '7 / 8', percent: 87.5 },
+// Reuse the real presentation path with synthetic, hand-counted evidence.
+export function sample(overrides: Details = {}, amounts: Record<string, number | null> = {}): Reading {
+  const counts = {
+    ready: 2, working: 0, blocked: 1, conflicts: 0, paused: 0,
+    implemented: 7, executable: 8, verified: 6, primary: 8, gates: 2, recorded_passes: 1,
+    passed: 5, failed: 1, pending: 1, reopened: 1, declared: 8, criteria_bp: 10000,
+    coverage_bp: 8800, threshold_bp: 9000, covered_lines: 44, total_lines: 50,
+    qa_passed: 36, qa_failed: 1, qa_skipped: 2, evidence_bp: 7500, tracing_bp: 8750,
+    measured_tokens: 150, estimated_tokens: 120, document_tokens: 23,
+    unassigned_tokens: 25, receipts: 3, requests: 7, turns: 6, usage_tasks: 5,
+    ...amounts,
+  }
+  const metrics = new Map<string, Metric>()
+  for (const [key, value] of Object.entries(counts)) {
+    metrics.set(key, { value, state: value == null ? 'unavailable' : 'known' })
+  }
+  if (metrics.get('measured_tokens')?.value === 150) metrics.set('measured_tokens', { value: 150, state: 'partial' })
+  return {
+    cursor: 'local', asOf: '2026-12-27T14:32:00Z', freshness: 'current', metrics,
+    insights: {
+      plan: 'PLAN-042', revision: 3, version: 28, commit: '13dc8e701e0b', lifecycle: 'active',
+      action: 'resolve', task: 'CHECK-203', blocker: 'prerequisite', related: 'API-202',
+      savedTask: 'API-202', checkpoint: 1, handoff: 1, sourceCheck: 'unknown',
+      savedNext: 'verify', owner: 'executor', deadline: '2026-12-28T12:00:00Z',
+      gate: 'failed', scope: 'changed_lines', verification: 'pending', returned: 'received',
+      joint: 'waiting', affected: 'API-202', proof: 'QA-016', audit: 'passed',
+      events: [
+        { kind: 'task.blocked', task: 'CHECK-203', at: '2026-12-27T14:32:00Z' },
+        { kind: 'task.implemented', task: 'API-202', at: '2026-12-27T14:20:00Z' },
+        { kind: 'audit.pass', task: 'CORE-104', at: '2026-12-27T13:47:00Z' },
       ],
-    },
-    quality: {
-      caption: '待补测',
-      headline: '覆盖率 88%',
-      note: '目标 90%。还需覆盖订单退款的超时分支。',
-      emphasis: 'attention',
-      section: '质量检查',
-      rows: [
-        { label: '变更行覆盖', value: '44 / 50', percent: 88 },
-        { label: '已运行测试', value: '36 项通过' },
-        { label: '独立审计', value: '等待复核' },
+      series: [
+        { dimension: 'phase', label: 'plan', measured: 100, requests: 1 },
+        { dimension: 'phase', label: 'execute', estimated: 120, document: 23 },
+        { dimension: 'phase', label: 'test', measured: 15, requests: 1 },
+        { dimension: 'phase', label: 'advise', measured: 10, requests: 1 },
+        { dimension: 'phase', label: 'unclassified', measured: 25, partial: true, requests: 4 },
+        { dimension: 'role', label: 'plan', measured: 100, requests: 1 },
+        { dimension: 'role', label: 'execute', estimated: 120 },
+        { dimension: 'role', label: 'check', measured: 15, attempts: 3, successes: 1, samples: 2, omitted: 1 },
+        { dimension: 'role', label: 'advise', measured: 10 },
+        { dimension: 'role', label: 'unclassified', measured: 25, partial: true },
+        { dimension: 'session', label: '1', measured: 115, requests: 2 },
+        { dimension: 'session', label: '2', measured: 35, partial: true, requests: 5 },
+        { dimension: 'session', label: 'unclassified', estimated: 120, document: 23 },
       ],
+      ...overrides,
     },
-    performance: {
-      caption: '已计量用量',
-      headline: '18,420 Token',
-      note: '执行用量最高。测试阶段只有估算。',
-      emphasis: 'normal',
-      section: '阶段用量',
-      rows: [
-        { label: '规划', value: '3,420' },
-        { label: '执行', value: '15,000' },
-        { label: '测试', value: '约 4,200' },
-        { label: '审计', value: '未知' },
-        { label: '建议', value: '未知' },
-      ],
-    },
-  },
+  }
 }
+
+export const simulated = present(sample(), 'feature/refunds')

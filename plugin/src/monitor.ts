@@ -17,6 +17,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
   let pending: { id: string; kind: Expected } | undefined
   let first: Reading | undefined
   let subscription: string | undefined
+  let negotiated = false
   let cancel = false
   let retired = false
   let dirty = false
@@ -103,6 +104,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
       if ([-32603, -32005, -32006].includes(reply.code)) return fail('unavailable')
       return fail('protocol')
     }
+    if (reply.kind === 'snapshot' && reply.reading.insights) check(negotiated)
     // A resync invalidates even the read already in flight.
     if (resetting) {
       resetting = false
@@ -111,6 +113,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     if (reply.kind === 'hello') {
       const { capabilities } = reply
       if (!capabilities.includes('snapshot') || !capabilities.includes('subscribe')) return fail('incompatible')
+      negotiated = reply.minor >= 1 && capabilities.includes('insights')
       cancel = capabilities.includes('cancel')
       if (resume) request('subscribed', resume)
       else request('snapshot')

@@ -1,7 +1,7 @@
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import { subscribe, type Update } from './monitor.ts'
 import { present } from './presentation.ts'
-import { focus, resolveBinding, sameBinding, type Binding } from './registration.ts'
+import { matchingBranch, focus, resolveBinding, sameBinding, type Binding } from './registration.ts'
 import type { PanelReply } from './view.ts'
 
 const restart = { kind: 'restart' } as const
@@ -89,7 +89,7 @@ export default function activate(api: OrcaWorkerApi) {
     if (update === undefined) return { kind: 'steady' }
     if (typeof update === 'string') return { kind: update }
     watch.cursor = update.cursor
-    return present(update)
+    return present(update, matchingBranch(watch.binding, update.insights?.branch))
   }
 
   async function handle(fresh: boolean, input: unknown, { panel, signal }: PanelRequestContext): Promise<PanelReply> {
