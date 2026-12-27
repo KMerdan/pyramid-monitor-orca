@@ -1,0 +1,18 @@
+{
+  "manifestVersion": 2,
+  "id": "pyramid-task",
+  "name": "Pyramid Monitor",
+  "version": "0.1.1",
+  "description": "Read-only sidebar for Pyramid Monitor. This development build has no live service transport.",
+  "engines": { "orca": ">=1.4.323" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      { "id": "plan", "title": "Pyramid Monitor", "icon": "layers", "entry": "src/panel.html", "ui": "html", "whenHidden": "close" }
+    ],
+    "events": [{ "on": "workspace.changed" }]
+  },
+  "capabilities": [{ "kind": "workspace:read" }]
+}

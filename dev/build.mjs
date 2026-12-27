@@ -1,0 +1,26 @@
+import { copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
+const files = [
+  'NOTICE',
+  'orca-plugin.json',
+  'src/art.ts',
+  'src/panel.css',
+  'src/panel.html',
+  'src/panel.ts',
+  'src/view.ts',
+  'src/worker.ts',
+]
+const output = resolve(root, 'dist')
+rmSync(output, { force: true, recursive: true })
+mkdirSync(resolve(output, 'src'), { recursive: true })
+for (const file of files) {
+  const source = resolve(root, 'plugin', file)
+  if (source !== realpathSync(source) || !lstatSync(source).isFile()) {
+    throw new Error('Unexpected source entry ' + file)
+  }
+  copyFileSync(source, resolve(output, file))
+}
+console.log('Packaged', files.length, 'files into dist')
