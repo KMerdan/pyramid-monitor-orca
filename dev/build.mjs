@@ -8,6 +8,8 @@ const files = [
   'orca-plugin.json',
   'src/insights.ts',
   'src/outcome.ts',
+  'src/quality.ts',
+  'src/quality-panel.ts',
   'src/art.ts',
   'src/panel.css',
   'src/panel.html',

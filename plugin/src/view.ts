@@ -2,7 +2,18 @@
 export type Page = 'monitor' | 'quality' | 'performance'
 export type DisplayRow = { label: string; value: string; percent?: number }
 export type Disclosure = { key: string; title: string; hint: string; lines: [string, string][] }
+export type Quality = {
+  gate: string
+  percent: string
+  bp?: number
+  target?: number
+  lines: string
+  threshold: string
+  tests: [string,string][]
+  steps: [string,string][]
+}
 export type View = {
+  quality?: Quality
   disclosures?: Disclosure[]
   workflow?: { current: string; summary: string }
   marker?: string

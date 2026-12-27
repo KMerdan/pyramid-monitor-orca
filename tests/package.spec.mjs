@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { bridge } from './bridge.mjs'
 
 const files = [
-  'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/art.ts', 'src/panel.css',
+  'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/quality.ts', 'src/quality-panel.ts', 'src/art.ts', 'src/panel.css',
   'src/panel.html', 'src/panel.ts', 'src/view.ts', 'src/worker.ts',
   'src/monitor.ts', 'src/presentation.ts', 'src/protocol.ts', 'src/registration.ts', 'src/wire.ts',
 ]
@@ -25,7 +25,9 @@ test('published artifact has only reviewed assets and no private or development 
     const imports = [...importedFiles, ...referencedFiles, ...typeReferenceDirectives]
     for (const { fileName } of imports) {
       const allowed = {
-        'src/panel.ts': ['./art.ts', './view.ts'],
+        'src/quality.ts': ['./view.ts', './outcome.ts', './protocol.ts'],
+        'src/quality-panel.ts': ['./view.ts'],
+        'src/panel.ts': ['./quality-panel.ts', './art.ts', './view.ts'],
         'src/view.ts': ['orca'],
         'src/worker.ts': ['orca/worker', './monitor.ts', './presentation.ts', './registration.ts', './view.ts'],
         'src/monitor.ts': ['node:net', './protocol.ts', './registration.ts', './wire.ts'],
@@ -33,7 +35,7 @@ test('published artifact has only reviewed assets and no private or development 
         'src/insights.ts': ['./wire.ts'],
         'src/outcome.ts': ['./protocol.ts', './view.ts', './insights.ts'],
         'src/wire.ts': ['node:buffer'],
-        'src/presentation.ts': ['./outcome.ts', './protocol.ts', './view.ts'],
+        'src/presentation.ts': ['./quality.ts', './outcome.ts', './protocol.ts', './view.ts'],
         'src/registration.ts': ['node:crypto', 'node:buffer', 'node:fs', 'node:fs/promises', 'node:os', 'node:path', 'node:process', 'orca/worker', './wire.ts'],
       }
       assert.ok(allowed[file]?.includes(fileName), file + ' imports ' + fileName)

@@ -5,7 +5,7 @@ import ts from 'typescript'
 export async function mount(page, readPanel, { simulated = false } = {}) {
   await page.route('**/*', async route => {
     const { origin, pathname } = new URL(route.request().url())
-    if (origin !== 'https://panel.test' || !['/panel.html', '/panel.css', '/panel.ts', '/art.ts'].includes(pathname)) {
+    if (origin !== 'https://panel.test' || !['/quality-panel.ts', '/panel.html', '/panel.css', '/panel.ts', '/art.ts'].includes(pathname)) {
       return route.abort()
     }
     const file = new URL('../dist/src' + pathname, import.meta.url)

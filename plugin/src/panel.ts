@@ -1,3 +1,4 @@
+import { showQuality } from './quality-panel.ts'
 import { artwork } from './art.ts'
 import type { Disclosure, Page, PanelReply, Snapshot } from './view.ts'
 
@@ -30,7 +31,7 @@ function clear(reason: keyof typeof messages) {
   element('dashboard').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
-  for (const id of ['rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
+  for (const id of ['quality-visual','rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
   element('branch').removeAttribute('title')
   for (const id of ['project', 'branch', 'caption', 'headline', 'note', 'section', 'observed']) {
     set(id, '')
@@ -100,6 +101,9 @@ function render(data: Snapshot) {
   set('section', view.section)
   element('focus').dataset.emphasis = view.emphasis
   if (element('announce').textContent !== view.headline) set('announce', view.headline)
+  const qualityRoot = element('quality-visual')
+  qualityRoot.replaceChildren()
+  if (view.quality) showQuality(view.quality, qualityRoot)
   disclosures(view.disclosures ?? [])
   element('visual').replaceChildren()
   if (page === 'monitor') element('breakdown').prepend(prism)

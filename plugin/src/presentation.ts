@@ -1,3 +1,4 @@
+import { quality } from './quality.ts'
 import { outcome } from './outcome.ts'
 import type { Reading } from './protocol.ts'
 import type { Snapshot } from './view.ts'
@@ -29,8 +30,8 @@ export function present(data: Reading, branchName?: string): Snapshot {
           { label: '失败', value: count('failed') },
         ],
       },
-      quality: {
-        caption: status, headline: '检查结果', emphasis, section: '工作树汇总',
+      quality: quality(data) ?? {
+        caption: status, headline: '历史审计', emphasis, section: '工作树汇总',
         note: '检查次数不能代表最终验收结果。',
         rows: [{ label: '通过', value: count('passed') }, { label: '失败', value: count('failed') }],
       },
