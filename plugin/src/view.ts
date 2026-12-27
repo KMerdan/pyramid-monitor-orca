@@ -12,7 +12,31 @@ export type Quality = {
   tests: [string,string][]
   steps: [string,string][]
 }
+export type Bar = {
+  title: string
+  measured?: number
+  estimate?: number
+  partial?: boolean
+  measuredPartial?: boolean
+  estimatePartial?: boolean
+  requests?: number
+  document?: number
+  retries?: number
+  success?: string
+  attempts?: number
+  omitted?: number
+}
+type Group = { bars: Bar[]; unknown?: Bar; lead?: string }
+export type Performance = {
+  phase: Group
+  role: Group
+  session: Group
+  hidden?: number
+  estimated: string
+  measured: string
+}
 export type View = {
+  performance?: Performance
   quality?: Quality
   disclosures?: Disclosure[]
   workflow?: { current: string; summary: string }

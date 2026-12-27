@@ -266,3 +266,73 @@ footer { margin-top: 0 }
 .tests div:first-child b { color: var(--aqua) }
 .tests div:nth-child(2) b { color: var(--amber) }
 #quality-visual:empty { display: none }
+
+/* Performance. The chart and the tabular alternative share a reading. */
+.chart {
+  --meter: #29d8c3;
+  --estimate: #ac8cff;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+  margin-top: 12px;
+}
+.light .chart { --meter: #007f78; --estimate: #7750cc }
+.chart button { line-height: 1.4; padding: 4px; font-size: 12.5px; font-weight: 600 }
+.axes, .modes, .bar-keys, .legend, .chart-tools, .legend span, .bar-facts, .bar-facts > span {
+  display: flex;
+  align-items: center;
+}
+.axes, .modes {
+  padding: 3px;
+  background: var(--hover);
+  border-radius: 10px;
+  gap: 4px;
+}
+.axes button, .bar-keys button { flex: 1; min-width: 0 }
+.axes button[aria-pressed="true"], .modes button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0002, 0 0 0 1px #0000000a;
+}
+.axes button[aria-pressed="true"] { color: var(--aqua) }
+.modes button { min-width: 36px; min-height: 30px }
+.legend { gap: 6px 18px; flex-wrap: wrap; font-weight: 600; font-size: 13px }
+.legend span { gap: 6px }
+.legend span::before { content: ''; display: block; height: 9px; width: 9px; border-radius: 2px; flex: none }
+.legend .meter::before { background: var(--meter) }
+.legend .estimate::before { background: var(--estimate); transform: rotate(45deg) }
+.chart-tools { justify-content: space-between; color: var(--soft); font-size: 12px; flex-wrap: wrap; gap: 6px }
+.chart svg { width: 100%; overflow: visible }
+.tick { font: 600 13px var(--num); fill: var(--soft) }
+.backplane { fill: var(--rail) }
+.chart .grid, .chart .base { fill: none; stroke: var(--rail); stroke-width: 1.25 }
+.chart .grid { stroke-dasharray: 4 5 }
+.chart .choice { fill: var(--aqua); opacity: .09 }
+.chart .active { stroke: var(--aqua); stroke-width: 2 }
+.meter-cap { fill: #9dfff0 }
+.meter-side { fill: #007770 }
+.meter-light { stop-color: #53e9d1 }
+.meter-dark { stop-color: #019b9c }
+.estimate-cap { fill: #eee1ff }
+.estimate-side { fill: #6145bf }
+.estimate-light { stop-color: #c2a1ff }
+.estimate-dark { stop-color: #7952e2 }
+.bar-keys { margin: -14px 2.5% 0 16.51% }
+.bar-keys button { min-height: 35px; padding: 0; font-size: clamp(11px, 3.7vw, 13px) }
+.bar-keys button[aria-pressed="true"] { color: var(--aqua); background: color-mix(in srgb,var(--aqua) 9%,transparent) }
+.chart-hint { margin: 0; font-size: 12px }
+.bar-facts {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  background: var(--raised);
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+.bar-facts > b { color: var(--blue) }
+.bar-facts > span { flex-wrap: wrap; gap: 4px; color: var(--soft) }
+.bar-facts > span b { color: var(--ink); font-family: var(--num) }
+.data-list { display: grid; gap: 6px; min-width: 0 }
+.chart .data-list .bar-facts { border-left: 3px solid var(--rail) }
+.chart svg { cursor: pointer }
+.chart .reading { fill: var(--ink); font: 650 12px var(--num) }

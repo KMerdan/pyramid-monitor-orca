@@ -11,18 +11,19 @@ export function sample(overrides: Details = {}, amounts: Record<string, number |
     coverage_bp: 8800, threshold_bp: 9000, covered_lines: 44, total_lines: 50,
     qa_passed: 36, qa_failed: 1, qa_skipped: 2, evidence_bp: 7500, tracing_bp: 8750,
     measured_tokens: 150, estimated_tokens: 120, document_tokens: 23,
-    unassigned_tokens: 25, receipts: 3, requests: 7, turns: 6, usage_tasks: 5,
+    unassigned_tokens: 25, 'unassigned_tokens.shared_turn': 14, 'unassigned_tokens.foreign_plan': 11, receipts: 3, requests: 7, turns: 6, usage_tasks: 5,
     ...amounts,
   }
   const metrics = new Map<string, Metric>()
   for (const [key, value] of Object.entries(counts)) {
     metrics.set(key, { value, state: value == null ? 'unavailable' : 'known' })
   }
+  if (metrics.get('unassigned_tokens')?.value === 25) metrics.set('unassigned_tokens', { value:25, state:'partial' })
   if (metrics.get('measured_tokens')?.value === 150) metrics.set('measured_tokens', { value: 150, state: 'partial' })
   return {
     cursor: 'local', asOf: '2026-12-27T14:32:00Z', freshness: 'current', metrics,
     insights: {
-      plan: 'PLAN-042', revision: 3, version: 28, commit: '13dc8e701e0b', lifecycle: 'active',
+      plan: 'PLAN-042', outcome: 'OUTCOME-010', revision: 3, version: 28, commit: '13dc8e701e0b', lifecycle: 'active',
       action: 'resolve', task: 'CHECK-203', blocker: 'prerequisite', related: 'API-202',
       savedTask: 'API-202', checkpoint: 1, handoff: 1, sourceCheck: 'unknown',
       savedNext: 'verify', owner: 'executor', deadline: '2026-12-28T12:00:00Z',
@@ -39,14 +40,16 @@ export function sample(overrides: Details = {}, amounts: Record<string, number |
         { dimension: 'phase', label: 'test', measured: 15, requests: 1 },
         { dimension: 'phase', label: 'advise', measured: 10, requests: 1 },
         { dimension: 'phase', label: 'unclassified', measured: 25, partial: true, requests: 4 },
-        { dimension: 'role', label: 'plan', measured: 100, requests: 1 },
-        { dimension: 'role', label: 'execute', estimated: 120 },
-        { dimension: 'role', label: 'check', measured: 15, attempts: 3, successes: 1, samples: 2, omitted: 1 },
-        { dimension: 'role', label: 'advise', measured: 10 },
-        { dimension: 'role', label: 'unclassified', measured: 25, partial: true },
-        { dimension: 'session', label: '1', measured: 115, requests: 2 },
-        { dimension: 'session', label: '2', measured: 35, partial: true, requests: 5 },
-        { dimension: 'session', label: 'unclassified', estimated: 120, document: 23 },
+        // Phases, personas and sessions intentionally disagree. A separate
+        // tester outcome sample exercises the denominator and omission UI.
+        { dimension: 'role', label: 'executor', measured: 100, requests: 1 },
+        { dimension: 'role', label: 'planner', estimated: 120, document: 23 },
+        { dimension: 'role', label: 'tester', measured: 15, requests: 1, attempts: 3, successes: 1, samples: 2, omitted: 1 },
+        { dimension: 'role', label: 'advisor', measured: 10, requests: 1 },
+        { dimension: 'role', label: 'auditor' },
+        { dimension: 'role', label: 'unclassified', measured: 25, partial: true, requests: 4 },
+        { dimension: 'session', label: '1', measured: 115, partial: true, requests: 4 },
+        { dimension: 'session', label: '2', measured: 35, partial: true, requests: 3, estimated: 120, document: 23 },
       ],
       ...overrides,
     },

@@ -1,4 +1,5 @@
 import { showQuality } from './quality-panel.ts'
+import { chart } from './chart.ts'
 import { artwork } from './art.ts'
 import type { Disclosure, Page, PanelReply, Snapshot } from './view.ts'
 
@@ -23,11 +24,13 @@ const messages = {
   loading: ['正在读取工作区…', ''],
 }
 let snapshot: Snapshot | undefined
+let updateChart: ReturnType<typeof chart> | undefined
 let page: Page = 'monitor'
 let pending: AbortController | undefined
 
 function clear(reason: keyof typeof messages) {
   snapshot = undefined
+  updateChart = undefined
   element('dashboard').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
@@ -105,7 +108,12 @@ function render(data: Snapshot) {
   qualityRoot.replaceChildren()
   if (view.quality) showQuality(view.quality, qualityRoot)
   disclosures(view.disclosures ?? [])
-  element('visual').replaceChildren()
+  const graph = element('visual')
+  if (!view.performance) {
+    updateChart = undefined
+    graph.replaceChildren()
+  } else if (updateChart) updateChart(view.performance)
+  else updateChart = chart(graph, view.performance)
   if (page === 'monitor') element('breakdown').prepend(prism)
   else prism.remove()
   element('rows').replaceChildren(...view.rows.map(({ label, value, percent }) => {

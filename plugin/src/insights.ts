@@ -3,7 +3,7 @@ import { check, fields } from './wire.ts'
 // Version 1.1 is opt-in. Validate before translating any labels for the panel.
 const enums = {
   lifecycle: ['active', 'paused', 'archived', 'completed'],
-  action: ['batch', 'serial', 'working', 'resolve', 'resume', 'review', 'close', 'waiting', 'complete', 'archived'],
+  action: ['batch', 'serial', 'working', 'resolve', 'paused', 'resume', 'review', 'close', 'waiting', 'complete', 'archived'],
   blocker: ['conflict', 'prerequisite', 'capacity', 'blocked', 'unknown'],
   review: ['ready', 'waiting', 'unknown'],
   sourceCheck: ['unknown', 'current', 'stale'],
@@ -22,7 +22,7 @@ const labels = {
   session: ['unclassified', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'],
 } as const
 const eventKinds = ['plan.created', 'plan.replanned', 'plan.restored', 'plan.archived', 'plan.completed', 'task.implemented', 'task.taken', 'task.paused', 'task.resumed', 'task.reopened', 'task.blocked', 'audit.pending', 'audit.pass', 'audit.fail'] as const
-const refs = ['plan', 'task', 'related', 'savedTask', 'affected', 'proof'] as const
+const refs = ['plan', 'outcome', 'task', 'related', 'savedTask', 'affected', 'proof'] as const
 const hashes = ['commit', 'branch'] as const
 const counts = ['revision', 'version', 'checkpoint', 'handoff', 'hiddenSessions'] as const
 const amounts = ['measured', 'estimated', 'document', 'requests', 'retries', 'attempts', 'successes', 'samples', 'omitted'] as const
@@ -67,6 +67,7 @@ export function details(x: unknown): Details {
   for (const k of refs) if (k in x) check(ref(x[k]))
   for (const k of hashes) if (k in x) check(typeof x[k] === 'string' && /^[0-9a-f]{12}$/.test(x[k]))
   if ('deadline' in x) check(instant(x.deadline))
+  if (x.action === 'resume') check(x.savedTask && x.task === x.savedTask && x.sourceCheck === 'current' && Number(x.handoff) > 0)
   if ('events' in x) {
     check(Array.isArray(x.events) && x.events.length <= 5)
     for (const e of x.events) {
@@ -86,8 +87,14 @@ export function details(x: unknown): Details {
       seen.add(pair)
       for (const k of amounts) if (k in row) check(quantity(row[k]))
       for (const k of ['partial', 'estimatePartial']) if (k in row) check(typeof row[k] === 'boolean')
+      if ('retries' in row && 'requests' in row) check(Number(row.retries) <= Number(row.requests))
+      if (['successes', 'samples', 'attempts', 'omitted'].some(k => k in row)) {
+        check(row.dimension === 'role' && row.label !== 'unclassified')
+        if ('attempts' in row) check(Number(row.samples ?? 0) + Number(row.omitted ?? 0) <= Number(row.attempts))
+      }
       if ('successes' in row || 'samples' in row) {
-        check(row.dimension === 'role' && quantity(row.successes) && quantity(row.samples) && row.successes <= row.samples)
+        check(row.dimension === 'role' && quantity(row.successes) && quantity(row.samples) && row.samples > 0 && row.successes <= row.samples &&
+          row.label !== 'unclassified' && (row.attempts == null || Number(row.attempts) >= row.samples))
       }
     }
   }

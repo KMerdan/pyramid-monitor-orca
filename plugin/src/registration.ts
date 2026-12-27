@@ -39,6 +39,9 @@ async function route(directory: string, root: string) {
     const doc = parseObject(bytes.subarray(0, bytesRead))
     fields(doc, ['version', 'routes'])
     check(doc.version === 1 && Array.isArray(doc.routes))
+    // A clean stop publishes an empty list before the local socket disappears.
+    // Malformed or mismatched routes still fail closed.
+    if (doc.routes.length === 0) return null
     const roots = new Set<string>()
     const ids = new Set<string>()
     let match: { worktree: string; identity: string } | undefined
@@ -75,7 +78,7 @@ export async function resolveBinding(api: OrcaWorkerApi, signal: AbortSignal): P
     if (row.branch && context.branch && row.branch !== context.branch) return 'workspace'
     const directory = join(homedir(), '.pyramid-monitor')
     const match = await route(directory, row.path).catch(() => undefined)
-    if (!match) return 'unregistered'
+    if (match === undefined) return 'unregistered'
     signal.throwIfAborted()
     const socket = join(directory, 'monitord.sock')
     // Avoid silently truncated Unix-domain addresses on either supported OS.
@@ -84,6 +87,7 @@ export async function resolveBinding(api: OrcaWorkerApi, signal: AbortSignal): P
     if (!endpoint) return 'unavailable'
     privateEntry(endpoint, 0o600)
     if (!endpoint.isSocket()) return 'denied'
+    if (match === null) return 'unregistered'
     return { ...match, focus: focus(context), socket, branchName: context.branch }
   } catch (error) {
     const code = (error as { code?: string } | null)?.code

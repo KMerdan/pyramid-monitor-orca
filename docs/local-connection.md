@@ -1,6 +1,6 @@
 # Connecting Orca to Monitor
 
-The client uses [Monitor RPC v1.0](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol).
+The client uses [Monitor RPC v1](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol).
 This document defines the local handoff expected from
 [M06](https://github.com/KMerdan/pyramid-monitor/issues/6). The v1 wire contract
 has no discovery RPC. Users manage their worktree grants in Monitor.
@@ -66,7 +66,7 @@ edits or deletes these entries.
 
 | Trigger | Worker and frame behavior |
 | --- | --- |
-| Open or refresh | Negotiate v1.0, require snapshot and subscribe capabilities, read a snapshot, subscribe after its cursor and wait for acknowledgement before displaying it. |
+| Open or refresh | Offer v1.1, accept v1.0 or v1.1, require snapshot and subscribe capabilities, read a snapshot, subscribe after its cursor and wait for acknowledgement before displaying it. |
 | Change hint | Read the latest snapshot. Coalesce bursts and repeat a read invalidated while in flight. |
 | Reset, overflow or expired cursor | Clear the invalidated view, discard its cursor, read a fresh snapshot and subscribe again. |
 | Workspace or branch switch | Clear the dashboard immediately. Retire the old watch, cancel pending work when advertised, unsubscribe active handles and ignore every late reply. Returning to A starts a new watch. |

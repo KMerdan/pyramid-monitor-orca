@@ -1,6 +1,6 @@
 # Pyramid Monitor for Orca
 
-A read-only Orca sidebar for a registered local Git worktree. The worker follows Monitor's [v1 snapshot and subscription protocol](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol). Monitor, Quality and Performance display selected worktree counts and source freshness. Live use depends on the [Monitor service and route publisher](https://github.com/KMerdan/pyramid-monitor/issues/6). The development client has been exercised with a disposable test service.
+A read-only Orca sidebar for a registered local Git worktree. The worker follows Monitor's [v1 snapshot and subscription protocol](https://github.com/KMerdan/pyramid-monitor/tree/main/protocol). Monitor shows the next outcome, workflow and blockers. Quality separates current evidence from audit history. Performance keeps measured, estimated and unassigned tokens distinct across stages, roles and sessions. Live use depends on the [Monitor service and route publisher](https://github.com/KMerdan/pyramid-monitor/issues/6). The development client has been exercised with a disposable test service.
 
 [Delivery board](https://github.com/users/KMerdan/projects/4/views/6) · [Ready work](https://github.com/users/KMerdan/projects/4/views/3) · [Issues](https://github.com/KMerdan/pyramid-monitor-orca/issues)
 
@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies thirteen reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+Only `dist/` is the distributable plugin. The build copies nineteen reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
 
 ## Connect a workspace
 
@@ -55,4 +55,4 @@ Keep the previous development folder available while evaluating this client. To 
 | Analytics | Computed in the sidebar | Engine-owned values. Synthetic examples exercise layout only |
 | Actions | Project selection in Orca | No task mutation, test execution, model launch or hook management |
 
-[Pyramid Task](https://github.com/KMerdan/pyramid-task) retains planning, routing, evidence, native views and acceptance. Orca owns session management. Workflow details, quality drill-down, token charts and weekly report interactions are tracked separately in O03–O06.
+[Pyramid Task](https://github.com/KMerdan/pyramid-task) retains planning, routing, evidence, native views and acceptance. Orca owns session management. The [panel guide](docs/panels.md) covers the evidence behind each view. Weekly report interactions are tracked in [O06](https://github.com/KMerdan/pyramid-monitor-orca/issues/6).

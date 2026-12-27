@@ -22,7 +22,8 @@ export function quality({ metrics: m, insights: facts, freshness }: Reading): Vi
   if (!facts && freshness === 'current' && !m.has('coverage_bp')) return
   const current = freshness === 'current'
   const d = current ? facts ?? {} : {}
-  const gate = current ? d.gate ?? 'unavailable' : 'stale'
+  const gate = freshness === 'stale' ? 'stale' : d.gate ?? 'unavailable'
+  const incompleteHistory = (m.get('missing_versions')?.value ?? 0) > 0
   const n = (key: string) => number(m, key)
   const bp = (key: string) => {
     const v = m.get(key)
@@ -65,8 +66,9 @@ export function quality({ metrics: m, insights: facts, freshness }: Reading): Vi
         ['证据时效', gate === 'stale' ? '已过期' : d.proof ? '见当前引用' : '未确认'],
         ['覆盖范围',extent], ['覆盖门槛',gate === 'disabled' ? '未启用' : target], ['检查提示',gaps[gate]],
       ] },
-      { key:'audit', title:'历史审计', hint:'最近 · ' + audit, lines:[
+      { key:'audit', title:'历史审计', hint:(incompleteHistory ? '最近可见 · ' : '最近 · ') + audit, lines:[
         ['通过',n('passed')],['失败',n('failed')],['待复核',n('pending')],['重新打开',n('reopened')],
+        ...(incompleteHistory ? [['缺失版本',n('missing_versions')] as [string,string]] : []),
         ['结论范围','仅限当次审计，不能代替本次联合验收。'],
       ] },
     ],

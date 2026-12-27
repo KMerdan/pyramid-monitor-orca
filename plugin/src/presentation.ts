@@ -1,4 +1,5 @@
 import { quality } from './quality.ts'
+import { performanceView } from './performance.ts'
 import { outcome } from './outcome.ts'
 import type { Reading } from './protocol.ts'
 import type { Snapshot } from './view.ts'
@@ -26,8 +27,9 @@ export function present(data: Reading, branchName?: string): Snapshot {
         note: freshness === 'current' ? '当前数据未提供运行时建议。' : '仅显示上次读取的记录，当前建议尚未确认。',
         rows: [
           { label: '已实现', value: count('implemented') },
-          { label: '待处理', value: count('pending') },
-          { label: '失败', value: count('failed') },
+          { label: '已验证', value: count('verified') },
+          { label: '历史审计待复核', value: count('pending') },
+          { label: '历史审计失败', value: count('failed') },
         ],
       },
       quality: quality(data) ?? {
@@ -35,7 +37,7 @@ export function present(data: Reading, branchName?: string): Snapshot {
         note: '检查次数不能代表最终验收结果。',
         rows: [{ label: '通过', value: count('passed') }, { label: '失败', value: count('failed') }],
       },
-      performance: {
+      performance: performanceView(data) ?? {
         caption: status, headline: 'Token 用量', emphasis, section: '工作树汇总',
         note: '用量涵盖此工作树的所有会话。',
         rows: [{ label: '已计量', value: count('measured_tokens') }, { label: '估算', value: count('estimated_tokens') }],

@@ -15,7 +15,7 @@ test('strict detail shapes, session positions and host branch match', () => {
   assert.deepEqual(details(valid), valid)
   for (const bad of [
     { actor: 'private' }, { gate: 'ok' }, { deadline: 'invalid' }, { task: '/tmp/private' },
-    { plan: 'private-id' }, { events: [{ at: 'today', kind: 'task.taken' }] },
+    { plan: 'private-id' }, { outcome: '/private/task' }, { events: [{ at: 'today', kind: 'task.taken' }] },
     { series: [{ label: 'private', dimension: 'session' }] },
     { series: Array(2).fill(valid.series[0]) },
     { series: [{ label: 'check', dimension: 'role', successes: 3, samples: 2 }] },
@@ -25,6 +25,17 @@ test('strict detail shapes, session positions and host branch match', () => {
   assert.equal(matchingBranch({ branchName: 'feature/one' }, hash('feature/one')), 'feature/one')
   assert.equal(matchingBranch({ branchName: 'private' }, hash('main')), undefined)
   assert.equal(matchingBranch({ branchName: '/private/path' }, hash('/private/path')), undefined)
+})
+
+test('normal work stays visible alongside locked dependents', () => {
+  const data = sample({ action:'working', blocker:undefined, related:undefined, task:'RESEARCH-101' },
+    { holds:0, blocked:3, working:1 })
+  const page = present(data).pages.monitor
+  assert.equal(page.headline,'等待任务返回')
+  assert.equal(page.marker,'RESEARCH-101')
+  assert.ok(page.disclosures[0].lines.some(([name,n]) => name==='明确挂起' && n==='0'))
+  const locked = present(sample({ blocker:'prerequisite', related:undefined })).pages.monitor
+  assert.equal(locked.headline,'检查前置条件')
 })
 
 test('worker only accepts negotiated, current snapshot details', async t => {
@@ -43,6 +54,7 @@ test('worker only accepts negotiated, current snapshot details', async t => {
     assert.equal(view.kind,ok ? 'snapshot':'protocol')
     if (ok) {
       assert.equal(view.project,'PLAN-042')
+      assert.equal(view.pages.monitor.section, '目标 OUTCOME-010')
       assert.equal(view.pages.monitor.headline,'先完成 API-202')
       assert.doesNotMatch(JSON.stringify(view),/private|wt_a|session-1|host-a/)
     }
@@ -82,7 +94,7 @@ test('recommendations, historical handoff, keyboard and live redraw at both widt
   for (const width of [320,420]) {
     await page.setViewportSize({width,height:640})
     for (const [action,blocker,sourceCheck,expected] of [
-      ['resume',undefined,'stale','来源已变化'],['resume',undefined,undefined,'尚未核对'],
+      ['paused',undefined,'stale','来源已变化'],['paused',undefined,undefined,'尚未核对'],
       ['batch','conflict','current','写入范围冲突'],['serial','capacity','current','并发名额已满'],
       ['working',undefined,'current','等待任务返回'],['complete',undefined,'current','计划已完成'],
       ['archived',undefined,undefined,'已归档'],
@@ -95,7 +107,7 @@ test('recommendations, historical handoff, keyboard and live redraw at both widt
       assert.match(text,/保存的下一步/)
       assert.match(text,/执行者/)
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
-      if (process.env.SCREENSHOTS && ['resume','batch','complete'].includes(action)){
+      if (process.env.SCREENSHOTS && ['paused','batch','complete'].includes(action)){
         mkdirSync(process.env.SCREENSHOTS,{recursive:true})
         await page.screenshot({path:process.env.SCREENSHOTS+'/monitor-'+action+'-'+width+'-'+(sourceCheck??'missing')+'.png',fullPage:true})
       }

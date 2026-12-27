@@ -19,6 +19,20 @@ test('coverage, independent review, and joint acceptance are separate verdicts',
   assert.doesNotMatch(JSON.stringify(stale),/QA-016|API-202/)
 })
 
+test('unknown freshness and gaps never assert a source change or a complete audit history', () => {
+  const unknown = present({ ...sample(), freshness: 'unknown', insights: undefined }).pages.quality
+  assert.equal(unknown.quality.gate, 'unavailable')
+  assert.doesNotMatch(JSON.stringify(unknown), /来源已变化|已过期/)
+  const summary = present({ ...sample(), freshness: 'stale', insights: undefined }).pages.monitor
+  assert.equal(summary.rows.find(row => row.label === '已验证').value, '6')
+  assert.match(summary.rows.at(-1).label, /历史审计/)
+  const pages = present(sample({}, { missing_versions: 2 })).pages
+  assert.match(pages.quality.disclosures.at(-1).hint, /最近可见/)
+  for (const view of [pages.quality, pages.monitor]) {
+    assert.ok(view.disclosures.some(d => d.lines.some(([k, v]) => k === '缺失版本' && v === '2')))
+  }
+})
+
 test('Quality can be inspected with a keyboard without executing anything', async t => {
   const browser=await chromium.launch()
   t.after(()=>browser.close())
