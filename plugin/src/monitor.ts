@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import { notification, response, type Reading } from './protocol.ts'
+import { notification, offeredVersion, response, type Reading } from './protocol.ts'
 import type { Binding } from './registration.ts'
 import { check, frame, Frames } from './wire.ts'
 
@@ -55,7 +55,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     const id = String(++serial)
     pending = { id, kind }
     const method = kind === 'subscribed' ? 'subscribe' : kind
-    const params = kind === 'hello' ? { major: 1, minor: 0 } : after ? { ...scope, after } : scope
+    const params = kind === 'hello' ? offeredVersion : after ? { ...scope, after } : scope
     clearTimeout(deadline)
     deadline = setTimeout(() => fail('unavailable'), 4000)
     socket.write(frame({ jsonrpc: '2.0', id, method: 'monitor.' + method, params }))

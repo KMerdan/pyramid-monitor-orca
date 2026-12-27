@@ -207,6 +207,16 @@ test('a registration removed during a read prevents delivery before the next hea
   assert.deepEqual(s.active(), [])
 })
 
+test('a service cannot negotiate above the version offered by the worker', async t => {
+  const s = await service(t)
+  const panel = s.host.request('readPanel', null)
+  s.reply(await s.take('hello', { major: 1, minor: 0 }), {
+    kind: 'hello', major: 1, minor: 1, capabilities: ['snapshot', 'subscribe', 'cancel'],
+  })
+  assert.deepEqual(await panel, { kind: 'protocol' })
+  assert.deepEqual(s.active(), [])
+})
+
 test('bad version, capability, reply correlation, scope, framing and duplicate responses fail closed', async t => {
   const s = await service(t)
   const read = () => s.host.request('readPanel', null)

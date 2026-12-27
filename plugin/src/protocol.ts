@@ -1,5 +1,7 @@
 import { check, fields, key, object } from './wire.ts'
 
+export const offeredVersion = { major: 1, minor: 0 } as const
+
 const errors = new Map([
   [-32700, 'parse_error'], [-32600, 'invalid_request'], [-32601, 'unknown_method'],
   [-32602, 'invalid_params'], [-32603, 'internal_error'], [-32001, 'unsupported_version'],
@@ -64,7 +66,8 @@ export function response(message: Record<string, unknown>, id: string, expected:
   if (expected === 'hello') {
     fields(result, ['kind', 'major', 'minor', 'capabilities'], ['extensions'])
     const { major, minor, capabilities } = result
-    check(major === 1 && typeof minor === 'number' && Number.isInteger(minor) && minor >= 0 && minor <= 65535)
+    check(major === offeredVersion.major && typeof minor === 'number' && Number.isInteger(minor) &&
+      minor >= 0 && minor <= offeredVersion.minor)
     check(Array.isArray(capabilities) && capabilities.length <= 64 && capabilities.every(key))
     check(new Set(capabilities).size === capabilities.length)
     return { kind: 'hello', capabilities }
