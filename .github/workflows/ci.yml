@@ -1,5 +1,8 @@
 name: Sidebar
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -14,3 +17,12 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx --no-install playwright install --with-deps chromium
       - run: npm test
+        env:
+          SCREENSHOTS: screenshots
+      - name: Attach simulated panel captures
+        uses: actions/upload-artifact@v4
+        with:
+          name: sidebar-previews
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 14
