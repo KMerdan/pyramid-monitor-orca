@@ -13,7 +13,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies twenty-one reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+Only `dist/` is the distributable plugin. The build copies the root `LICENSE` and twenty-one reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
 
 ## Connect a workspace
 
@@ -56,3 +56,7 @@ Keep the previous development folder available while evaluating this client. To 
 | Actions | Project selection in Orca | No task mutation, test execution, model launch or hook management |
 
 [Pyramid Task](https://github.com/KMerdan/pyramid-task) retains planning, routing, evidence, native views and acceptance. Orca owns session management. The [panel guide](docs/panels.md) covers the evidence behind each view, including the read-only weekly report implemented for [O06](https://github.com/KMerdan/pyramid-monitor-orca/issues/6).
+
+## License
+
+Pyramid Monitor for Orca is licensed under the [Apache License, Version 2.0](LICENSE). The static pyramid artwork in `plugin/src/art.ts` retains its [MIT notice](plugin/NOTICE). Both files ship with the plugin.

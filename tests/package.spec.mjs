@@ -6,7 +6,7 @@ import ts from 'typescript'
 import { bridge } from './bridge.mjs'
 
 const files = [
-  'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/quality.ts', 'src/quality-panel.ts', 'src/performance.ts', 'src/chart.ts', 'src/art.ts', 'src/report.ts', 'src/report-panel.ts', 'src/panel.css',
+  'LICENSE', 'NOTICE', 'orca-plugin.json', 'src/insights.ts', 'src/outcome.ts', 'src/quality.ts', 'src/quality-panel.ts', 'src/performance.ts', 'src/chart.ts', 'src/art.ts', 'src/report.ts', 'src/report-panel.ts', 'src/panel.css',
   'src/panel.html', 'src/panel.ts', 'src/view.ts', 'src/worker.ts',
   'src/monitor.ts', 'src/presentation.ts', 'src/protocol.ts', 'src/registration.ts', 'src/wire.ts',
 ]
@@ -18,7 +18,8 @@ test('published artifact has only reviewed assets and no private or development 
     const output = join('dist', file)
     assert.ok(lstatSync(output).isFile())
     const contents = readFileSync(output, 'utf8')
-    assert.equal(contents, readFileSync(join('plugin', file), 'utf8'))
+    const source = file === 'LICENSE' ? file : join('plugin', file)
+    assert.equal(contents, readFileSync(source, 'utf8'))
     assert.doesNotMatch(contents, /\/Users\/|\/home\/|\/tmp\/|[A-Z]:\\|CODEX_HOME|ORCA_AGENT_|\.pyramid(?!-monitor)|hooks\.json|model-runs|node_modules|\.orca\/|dev\/|模拟数据|demo\/refunds|fixture|simulated|python|sqlite/i)
     if (!file.endsWith('.ts')) continue
     const { importedFiles, referencedFiles, typeReferenceDirectives } = ts.preProcessFile(contents, true, true)

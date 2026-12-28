@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const files = [
+  'LICENSE',
   'NOTICE',
   'orca-plugin.json',
   'src/insights.ts',
@@ -30,7 +31,7 @@ const output = resolve(root, 'dist')
 rmSync(output, { force: true, recursive: true })
 mkdirSync(resolve(output, 'src'), { recursive: true })
 for (const file of files) {
-  const source = resolve(root, 'plugin', file)
+  const source = file === 'LICENSE' ? resolve(root, file) : resolve(root, 'plugin', file)
   if (source !== realpathSync(source) || !lstatSync(source).isFile()) {
     throw new Error('Unexpected source entry ' + file)
   }
