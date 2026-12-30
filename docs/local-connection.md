@@ -92,6 +92,31 @@ outstanding RPC response per connection, bounds frames at 256 KiB and rejects
 invalid UTF-8, duplicate keys, nested containers beyond depth 32, batches,
 wrong scopes and mismatched replies.
 
+## Upgrading Monitor for Pyramid Task 5.4
+
+Keep the installed sidebar. Upgrade the local Monitor service to a build
+that supports the project's bound Task runtime. The worker uses the same
+v1 protocol with both services. A service limited to Task 5.3 can leave a
+5.4 project unavailable. Keep the project's binding intact.
+
+1. Record the current service version and the worktree grants. Stop the
+   service normally, start the new build with the same grants and sources,
+   and compare the first reading in the sidebar with the Monitor CLI.
+2. Switch worktrees and return. Check that the plan, time and weekly report
+   belong to the selected worktree, even when task IDs match.
+3. To roll back, stop the new service and start the prior trusted build
+   with its supported options. Expect unsupported projects to be unavailable
+   again. Closing or removing the sidebar leaves Monitor and Task running.
+
+| Symptom | What to do |
+| --- | --- |
+| Historical reading (`stale`) | Check the displayed time. After an interrupted model change, have the project owner recover with the bound Task runtime. A recent audit alone cannot confirm a later coverage requirement. |
+| Monitor unavailable (`-32006`) | Check the daemon and access to the registered worktree. When a required handoff or head event disappears during a failed snapshot, restore it first. The same ID works after a successful full read. |
+| Worktree appears unregistered | Check access to the parent directory before registering again. Restore access, then refresh the panel or reselect the workspace. |
+| Confirmed scope change (`-32002`) | Check the actual checkout. A replaced or moved checkout needs fresh approval and a new registration. |
+| Service cannot start | Check access to each granted root and its Git metadata. Restore access and restart the service with the saved grants. |
+| A Task write waits while Monitor is suspended | Resume the daemon with SIGCONT or `fg`, then stop it normally if needed. A suspended process can hold the shared lock indefinitely. Leave `.pyramid/lock` in place. |
+
 ## Repeat the tests
 
 Run `npm test` after installing the development dependencies and Playwright
