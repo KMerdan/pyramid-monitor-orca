@@ -1,13 +1,20 @@
 # Reading the sidebar
 
-Orca selects the current worktree. The Worker subscribes to one Monitor
+The sidebar opens in Japanese by default. Select **EN** in the header
+to use the English labels in this guide. Select **日本語** to switch back.
+Task titles, acceptance criteria and other project text keep their original
+language.
+
+Orca selects the current worktree. The worker subscribes to one Monitor
 snapshot for each open panel. A workspace change clears the old view.
 The footer shows source freshness and the UTC observation time. A clean
 stop can leave a valid empty route list with no socket. The panel retries
 in that case. With the service running, a missing grant requires action in
 Monitor. See the [local connection guide](local-connection.md).
 
-## Monitor
+<a name="monitor"></a>
+
+## Overview
 
 The first card names the next action and the relevant task. The progress
 diagram separates implementation, verification and recorded gate results.
@@ -56,9 +63,11 @@ observed total. A linked zero means no observed tokens were matched.
 Older services can omit this split. The panel never reconstructs it from
 phase bars.
 
-Use 用量来源 to see the daemon's explicitly selected inputs and missing
-evidence. 输入与输出 lists cached reads within inputs and reasoning within
-outputs. Unknown subsets can coexist with a known total. The worker has
+Open **Usage sources** to check which inputs Monitor uses and which
+records are missing. **Input and output** includes cached reads in the
+input count and reasoning in the output count. When only worker usage is
+available, look for **Worker input and output for this plan**. A total can
+be known even if its breakdown is incomplete. The worker has
 no access to the history locations through this protocol. The detail
 panel distinguishes an enabled counter directory from observed requests.
 Plan receipts support attribution and cannot supply token counts alone.
@@ -67,13 +76,16 @@ do not appear. Configure
 [history inputs in Monitor](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)
 separately from the temporary worker hook.
 
-Choose 阶段, 角色 or 会话. 来源 groups by agent and 模型 by model family
-when these metrics are available. If all observed usage is unassigned,
-the first view prefers sources, then sessions. Labels come from fixed
-lists. A custom model falls under 其他 and an omitted one under 未记录.
- Use Tab to reach a chart category. Arrow keys
-move between categories, and Home and End jump to the ends. The 3D and
-2D plots share a linear scale. 数据 shows all exact amounts in text.
+Choose **Phase**, **Role** or **Session**. When the data is available,
+**Provider** groups usage by agent and **Model** by model family. If all
+observed usage is unassigned, the chart defaults to **Provider**, falling
+back to **Session** and then **Phase** if data is missing. Labels come
+from fixed lists. Custom models appear under **Other** and missing names
+under **Unknown**.
+
+Press Tab to reach a chart category. Arrow keys move between categories.
+Home and End jump to the ends. The 3D and 2D plots share a linear scale.
+Choose **Data** to see exact amounts in text.
 A dash means unknown. Zero is a reported value. A role's success fraction
 uses its own sample, with omitted attempts shown separately. An independent
 check by itself cannot establish a model request.
@@ -81,7 +93,7 @@ check by itself cannot establish a model request.
 Teal shows measured tokens. Purple shows estimates. Document size is
 separate. Unassigned usage already contributes to the total. Session
 numbers identify positions in this snapshot only. Up to 16 sessions can be
-shown, with a count for additional sessions. See 用量来源 for shared
+shown, with a count for additional sessions. See **Usage sources** for shared
 turns and other-plan links where Monitor has those counts.
 
 With a runtime and `-activity DIR`, a compatible Monitor can also show the
@@ -96,9 +108,11 @@ A manual refresh or short reconnection keeps navigation within the same
 workspace and plan. Details are read again, including the selected week
 and time zone. Switching workspaces clears the previous selection.
 
-## Weekly report
+<a name="weekly-report"></a>
 
-The 周报 tab reads historical intervals through Monitor's v1 `monitor.report`
+## Weekly
+
+The **Weekly** tab reads historical intervals through Monitor's v1 `monitor.report`
 RPC without recomputing metrics in the sidebar. Historical interval activity
 (delivery, risks, QA, audits, rework, token completeness and evidence limits)
 is rendered separately from the independent status observed by the cutoff and
@@ -110,38 +124,47 @@ observed checkout.
   measurements count the last observed attempt per run in the interval and
   cannot satisfy a gate. A missing source supplies no zeros. Plan-wide worker
   totals have no weekly clock and stay out of the historical report.
-- Choose the week with 上一周, 下一周, the start date picker or 最近活跃周, and
-  set an explicit IANA time zone (never `Local`). Calendar dates follow local
-  civil time across daylight saving transitions (for example, 167 hours across
-  spring-forward and 169 hours across fall-back in `America/New_York`).
+- Choose **Previous week**, **Next week** or **Last active week**, or set
+  a date in **Week start**. In **Time zone**, select an IANA time zone
+  (never `Local`). Calendar dates follow local civil time across daylight
+  saving transitions. In `America/New_York`, the week can span 167 hours in
+  spring and 169 hours in autumn.
 - Because Monitor v1 does not expose a dedicated latest-activity index RPC,
-  最近活跃周 probes backward week by week on one bounded connection (up to 26
+  **Last active week** searches backward on one connection (up to 26
   weeks), stopping as soon as `events > 0` or `history.before_start` is `known`
   with value `0`. When the per-search limit is reached without confirming no
   earlier records, the panel distinguishes confirmed earlier history from
-  unknown history and offers a 继续向前查找 action alongside manual date selection.
+  unknown history. Choose **Search further back** to continue or select a date.
 - Switching weeks, time zones or workspaces cancels in-flight requests and
   rejects stale responses. Quiet weeks, partial evidence, unsupported peers and
   expired snapshots (`resync_required`) each have explicit recovery states.
-- 复制 Markdown is strictly user-initiated and copies only the selected
-  sanitized report matching Monitor CLI Markdown semantics (no worktree IDs,
-  cursors, absolute paths, raw prompts or session identifiers; no automatic
-  delivery or file writes). When `navigator.clipboard` is unavailable or
-  denied, a read-only text area opens with selection focus for manual copying.
+- **Copy Markdown** copies the selected report in the same English Markdown
+  format as the Monitor CLI, regardless of the sidebar language. It excludes
+  worktree IDs, cursors, absolute paths, raw prompts and session identifiers.
+  The sidebar never sends reports or writes them to disk. If clipboard access
+  is unavailable or denied, the text appears in a read-only field with the
+  report selected for manual copying.
 
 ## Reproduce the preview
 
-Run `npm run preview` or `npm run preview -- --light`. The banner marks
-synthetic data. Run `SCREENSHOTS=./screenshots npm test` to capture
-the packaged frames, including Performance at 280, 320, 420 and 620 px. The [fixture](../dev/sample.ts)
-exercises combinations that a 5.3.0 project may never provide.
+Follow the [Chromium setup instructions](../DEVELOPMENT.md#preview-with-synthetic-data).
+Run `npm run preview` for dark mode or `npm run preview -- --light` for
+light mode. The purple banner marks the offline preview.
+The [sample data](../dev/sample.ts) includes combinations that a 5.3.0
+project may never provide. The preview returns the same sample report for
+every date. Use a connected worktree to verify historical queries.
+
+Run `npm run screenshots` to generate Japanese and English screenshots of
+all four views in [docs/readme](readme) using offline sample data.
+For additional test frames, run `SCREENSHOTS=./screenshots npm test`.
+These include **Performance** at 280, 320, 420 and 620 px.
 
 | Example | Expected reading |
 | --- | --- |
 | Workflow | OUTCOME-010. CHECK-203 waits for API-202. Seven of eight implemented, six verified. |
 | Coverage | 44 of 50 changed lines covered. 88% is below the 90% target. Earlier audit passed. Joint acceptance is waiting. |
-| Phase | 100 planning + 15 testing + 10 advice + 25 unassigned = 150 measured. Execution has an independent estimate of 120. Audit is unknown. |
-| Role | The executor used the 100 planning tokens. The planner owns the execution estimate. A separate tester outcome example has one success in two counted attempts and one omitted. |
+| Phase | 100 planning + 15 testing + 10 advice + 25 unassigned = 150 measured. Implementation has a separate estimate of 120. Audit is unknown. |
+| Role | The Implementer has 100 measured tokens and the Planner has an estimate of 120. The Verifier has one success in two counted attempts and one omitted attempt. |
 | Session | 115 + 35 = 150 measured. Shared turns account for 14 unassigned tokens and foreign-plan links for 11. |
 
 For a cross-repository smoke test, build both products and run

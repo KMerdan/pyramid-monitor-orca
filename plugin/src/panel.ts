@@ -1,3 +1,4 @@
+import { t, locale, setLanguage, pageLabels, switchLabel } from './i18n.ts'
 import { clearPlan, showPlan, reportChanged, selectCompactPage } from './plan-panel.ts'
 import { showQuality } from './quality-panel.ts'
 import { createReportPanel } from './report-panel.ts'
@@ -16,19 +17,44 @@ const prism = document.querySelector<HTMLElement>('.prism')!
 // Static module-owned SVG. All host-provided strings use textContent below.
 prism.innerHTML = artwork
 
-const messages = {
-  workspace: ['请选择工作区', '在 Orca 中打开项目，侧栏会随工作区切换。'],
-  unavailable: ['Monitor 未连接', '请检查本机 Monitor 服务是否正在运行。侧栏会自动重试。'],
-  unregistered: ['工作树尚未注册', '请在本机 Monitor 中检查此工作树的注册信息，然后刷新。'],
-  remote: ['需要本机工作树', '请在 Orca 中切换到已注册的本机 Git 工作树。'],
-  revoked: ['Monitor 拒绝访问', '请在本机 Monitor 中检查此工作树的授权，然后刷新。'],
-  incompatible: ['Monitor 版本不兼容', '请使用支持 v1 快照和订阅的 Monitor 服务，然后刷新。'],
-  protocol: ['快照校验失败', '请检查本机 Monitor 服务的版本和状态，然后刷新。'],
-  resync: ['正在重新同步…', '正在获取最新快照。'],
-  denied: ['无法读取工作区', '请检查 Orca 中的工作区读取权限，然后刷新。'],
-  error: ['工作区读取失败', '请重新选择工作区，或稍后刷新。'],
-  loading: ['正在读取工作区…', ''],
+const messages = () => ({
+  workspace: [t('ワークスペースを選択', 'Choose a workspace'), t('Orca でプロジェクトを開くと、サイドバーが切り替わります。', 'Open a project in Orca to see it in the sidebar.')],
+  unavailable: [t('Monitor に未接続', 'Monitor is offline'), t('ローカルの Monitor が起動しているか確認してください。自動で再接続します。', 'Check that Monitor is running locally. The sidebar will retry automatically.')],
+  unregistered: [t('未登録の作業ツリー', 'Unregistered worktree'), t('ローカルの Monitor で作業ツリーの登録を確認し、更新してください。', 'Check the worktree registration in your local Monitor, then refresh.')],
+  remote: [t('ローカル作業ツリーが必要です', 'Local worktree required'), t('Orca で登録済みのローカル Git 作業ツリーを選択してください。', 'Select a registered local Git worktree in Orca.')],
+  revoked: [t('Monitor へのアクセスが拒否されました', 'Monitor denied access'), t('Monitor でこの作業ツリーのアクセス権を確認し、更新してください。', 'Check access to this worktree in Monitor, then refresh.')],
+  incompatible: [t('Monitor のバージョンが非対応です', 'Incompatible Monitor version'), t('v1 のスナップショットと購読に対応した Monitor に切り替えてから更新してください。', 'Use a Monitor service that supports v1 snapshots and subscriptions, then refresh.')],
+  protocol: [t('スナップショットを確認できません', 'Invalid snapshot'), t('Monitor のバージョンと動作状況を確認してください。', 'Check the version and status of the local Monitor service.')],
+  resync: [t('再同期中…', 'Syncing again…'), t('最新のスナップショットを取得しています。', 'Fetching the latest snapshot.')],
+  denied: [t('ワークスペースにアクセスできません', 'Workspace access denied'), t('Orca の読み取り権限を確認し、更新してください。', 'Check workspace read access in Orca, then refresh.')],
+  error: [t('ワークスペースを読み込めません', 'Could not load workspace'), t('ワークスペースを選び直すか、後でもう一度更新してください。', 'Reselect the workspace or try refreshing later.')],
+  loading: [t('ワークスペースを読み込み中…', 'Loading workspace…'), ''],
+})
+
+// This preference belongs to this panel origin. Private mode may disable
+// browser storage, in which case switching still works for the open panel.
+const preference = 'pyramid-monitor.language'
+function updateLanguage() {
+  document.documentElement.lang = locale()
+  const language = compact.querySelector<HTMLButtonElement>('[data-language]')!
+  const target = language.querySelector('span')!
+  target.textContent = t('EN', '日本語')
+  target.lang = t('en', 'ja')
+  language.title = switchLabel()
+  language.setAttribute('aria-label', switchLabel())
+  const reload = element('refresh')
+  reload.title = t('ワークスペースを更新', 'Refresh workspace')
+  reload.setAttribute('aria-label', reload.title)
+  compact.querySelector('nav')!.setAttribute('aria-label', t('プロジェクトのモニタリング', 'Project monitor'))
+  reportView.setAttribute('aria-label', t('過去の週報', 'Weekly reports'))
+  const labels = pageLabels()
+  for (const button of buttons) button.lastChild!.textContent = labels[button.dataset.page as Page]
 }
+try {
+  if (localStorage.getItem(preference) === 'en') setLanguage('en')
+} catch { /* The default is Japanese. */ }
+updateLanguage()
+
 let snapshot: Snapshot | undefined
 let planId: string | undefined
 let updateChart: ReturnType<typeof chart> | undefined
@@ -49,14 +75,12 @@ const reportPanel = createReportPanel(
   reportChanged,
 )
 
-function cancelReport(resetView = false, keepSelection = false) {
+function cancelReport(keepSelection = false) {
   reportSequence++
   reportPending?.abort()
   reportPending = undefined
-  if (resetView) {
-    reportPanel.reset(keepSelection)
-    reportChanged()
-  }
+  reportPanel.reset(keepSelection)
+  reportChanged()
 }
 
 async function loadReport(request: ReportRequest) {
@@ -68,11 +92,11 @@ async function loadReport(request: ReportRequest) {
   reportChanged()
   reportPanel.setState({
     kind: 'loading',
-    label: request.mode === 'active' ? '正在查找最近活跃周…' : '正在加载历史周报…',
+    label: request.mode === 'active' ? t('活動のある週を検索中…', 'Finding the latest active week…') : t('週報を読み込んでいます…', 'Loading weekly report…'),
   })
   let reply: ReportReply
   try {
-    reply = await orca.plugin.request('readReport', request, { signal: operation.signal, timeoutMs: 20000 })
+    reply = await orca.plugin.request('readReport', locale() === 'ja' ? request : { ...request, language: 'en' }, { signal: operation.signal, timeoutMs: 20000 })
   } catch {
     reply = { kind: 'unavailable' }
   }
@@ -90,7 +114,7 @@ async function loadReport(request: ReportRequest) {
   }
 }
 
-function clear(reason: keyof typeof messages, keepNavigation = false) {
+function clear(reason: keyof ReturnType<typeof messages>, keepNavigation = false) {
   if (!keepNavigation) {
     planId = undefined
     chartOptions = {}
@@ -106,7 +130,7 @@ function clear(reason: keyof typeof messages, keepNavigation = false) {
   snapshot = undefined
   updateChart = undefined
   set('omission', '')
-  cancelReport(true, keepNavigation)
+  cancelReport(keepNavigation)
   reportPanel.unmount()
   element('dashboard').hidden = true
   element('live-view').hidden = false
@@ -128,7 +152,7 @@ function clear(reason: keyof typeof messages, keepNavigation = false) {
   for (const id of ['project', 'branch', 'caption', 'headline', 'note', 'section', 'observed']) {
     set(id, '')
   }
-  const [message, hint] = messages[reason]
+  const [message, hint] = messages()[reason]
   set('message', message)
   set('recovery', hint)
   set('announce', message)
@@ -190,7 +214,7 @@ function render(data: Snapshot) {
       },
     )
   }
-  page = clearPlan(!!data.omission || data.freshness === '历史快照' || data.freshness === '时效未知') ?? page
+  page = clearPlan(!!data.omission || data.freshnessState === 'stale' || data.freshnessState === 'unknown') ?? page
   element('omission').hidden = !data.omission
   set('omission', data.omission ?? '')
   element('empty').hidden = true
@@ -204,9 +228,9 @@ function render(data: Snapshot) {
   set('branch', data.branch)
   element('branch').title = data.branch
   set('observed', data.observed)
-  const status = data.freshness ?? '只读'
-  set('live', status === '最新快照' ? '实时 · 只读' : status)
-  element('live').dataset.fresh = String(status === '最新快照')
+  const current = data.freshnessState === 'current'
+  set('live', current ? t('ライブ · 読み取り専用', 'Live · Read only') : data.freshness ?? t('読み取り専用', 'Read only'))
+  element('live').dataset.fresh = String(current)
   if (page === 'report') {
     element('live-view').hidden = true
     element('report-view').hidden = false
@@ -230,12 +254,12 @@ function render(data: Snapshot) {
       const meter = document.createElement('progress')
       meter.max = amounts.total
       meter.value = amounts.linked
-      meter.setAttribute('aria-label', 'Pyramid 占工作树实测的比例')
+      meter.setAttribute('aria-label', t('実測トークンのうち Pyramid が占める割合', 'Pyramid share of measured tokens'))
       split.append(meter)
     }
     for (const [name, value] of [
       ['Pyramid', amounts.linked],
-      ['未归因', amounts.rest],
+      [t('未分類', 'Unassigned'), amounts.rest],
     ] as const) {
       const cell = document.createElement('div')
       cell.append(textTag('span', name), textTag('bdi', value.toLocaleString('en-US')))
@@ -303,7 +327,7 @@ async function refresh(workspaceChanged = false) {
   while (!signal.aborted) {
     let reply: PanelReply
     try {
-      reply = await orca.plugin.request(method, null, { signal, timeoutMs: 20000 })
+      reply = await orca.plugin.request(method, locale() === 'ja' ? null : { language: 'en' }, { signal, timeoutMs: 20000 })
     } catch {
       // A request wakes an evicted worker. Its prior connection is gone.
       reply = { kind: 'restart' }
@@ -326,7 +350,7 @@ async function refresh(workspaceChanged = false) {
       retry = 250
       const nextPlan = reply.plan?.planId ?? (reply.omission ? reply.project : undefined)
       if (planId && nextPlan && planId !== nextPlan) clear('loading')
-      else if (snapshot && snapshot.plan?.revision !== reply.plan?.revision) cancelReport(true, true)
+      else if (snapshot && snapshot.plan?.revision !== reply.plan?.revision) cancelReport(true)
       if (nextPlan) planId = nextPlan
       snapshot = reply
       render(reply)
@@ -344,12 +368,20 @@ for (const button of buttons) {
   button.addEventListener('click', () => {
     if (!snapshot) return
     const next = button.dataset.page as Page
-    if (next !== 'report') cancelReport(false)
+    // A cancelled request cannot complete the loading state on return.
+    if (next !== 'report' && reportPending) cancelReport(true)
     page = next
     selectCompactPage(next)
     render(snapshot)
   })
 }
+document.addEventListener('click', (event) => {
+  if (!(event.target instanceof Element) || !event.target.closest('button[data-language]')) return
+  setLanguage(locale() === 'ja' ? 'en' : 'ja')
+  try { localStorage.setItem(preference, locale()) } catch { /* Session only. */ }
+  updateLanguage()
+  void refresh()
+})
 element('refresh').addEventListener('click', () => {
   void refresh()
 })

@@ -1,40 +1,46 @@
+import { t } from './i18n.ts'
 import type { Activity, Snapshot } from './plan-types.ts'
 import { glyph, hint, html, time } from './markup.ts'
 
-const events: Record<string, string> = {
-  'plan.created': '创建计划',
-  'plan.replanned': '修订计划',
-  'task.expanded': '展开任务',
-  'task.taken': '领取任务',
-  'task.paused': '暂停任务',
-  'task.resumed': '继续任务',
-  'task.implemented': '登记实现',
-  'task.reopened': '重新打开',
-  'task.blocked': '任务受阻',
-  'task.at-risk': '标记风险',
-  'task.clear': '解除风险',
-  'assurance.impact-updated': '更新影响分析',
-  'assurance.baseline-assessed': '完成基线评估',
-  'audit.pass': '审计通过',
-  'audit.fail': '审计未通过',
-  'audit.pending': '审计暂缓',
-  'plan.completed': '计划完成',
-  'plan.archived': '计划归档',
-  'task.amended': '调整任务',
-  'task.reclaimed-expired': '重新领取到期任务',
-  'plan.models-reselected': '更新模型选择',
-  'plan.restored': '恢复计划',
-  'coverage.collected': '记录覆盖率',
-  'task.release': '释放任务',
+const events: Record<string, [string, string]> = {
+  'plan.created': ['計画を作成', 'Plan created'],
+  'plan.replanned': ['計画を改訂', 'Plan revised'],
+  'task.expanded': ['タスクを分割', 'Task expanded'],
+  'task.taken': ['担当を決定', 'Task claimed'],
+  'task.paused': ['タスクを一時停止', 'Task paused'],
+  'task.resumed': ['タスクを再開', 'Task resumed'],
+  'task.implemented': ['実装を登録', 'Implementation recorded'],
+  'task.reopened': ['タスクを再オープン', 'Task reopened'],
+  'task.blocked': ['タスクが進行不能', 'Task blocked'],
+  'task.at-risk': ['リスクを登録', 'Risk flagged'],
+  'task.clear': ['リスクを解除', 'Risk cleared'],
+  'assurance.impact-updated': ['影響分析を更新', 'Impact analysis updated'],
+  'assurance.baseline-assessed': ['ベースラインを評価', 'Baseline assessed'],
+  'audit.pass': ['監査に合格', 'Audit passed'],
+  'audit.fail': ['監査に不合格', 'Audit failed'],
+  'audit.pending': ['監査は保留', 'Audit deferred'],
+  'plan.completed': ['計画を完了', 'Plan completed'],
+  'plan.archived': ['計画をアーカイブ', 'Plan archived'],
+  'task.amended': ['タスクを変更', 'Task revised'],
+  'task.reclaimed-expired': ['期限切れのタスクを再取得', 'Expired task reclaimed'],
+  'plan.models-reselected': ['モデルの選択を変更', 'Model selection updated'],
+  'plan.restored': ['計画を復元', 'Plan restored'],
+  'coverage.collected': ['カバレッジを記録', 'Coverage recorded'],
+  'task.release': ['タスクの担当を解除', 'Task released'],
 }
+function eventLabel(type: string) {
+  const labels = events[type]
+  return Array.isArray(labels) ? t(...labels) : t('計画を更新', 'Plan updated')
+}
+
 export function timeline(view: Snapshot, activity: Activity[]) {
-  if (!activity.length) return hint('最近没有关联动态。')
+  if (!activity.length) return hint(t('最近の関連イベントはありません。', 'No recent activity for this selection.'))
   return html`<div class="timeline">
     ${activity.slice(0, 6).map((event, i) => {
       const node = view.monitor.items.find((n) => n.id === event.node)
       const style = event.type === 'audit.fail' ? 'risk' : event.type === 'audit.pass' ? 'success' : ''
       const contents = html`<span class="pulse ${style}"></span
-        ><span>${events[event.type] ?? '更新计划'} ${node ? html`<small>${node.title}</small>` : ''}</span
+        ><span>${eventLabel(event.type)} ${node ? html`<small>${node.title}</small>` : ''}</span
         ><time>${time(event.at, true)}</time>`
       return node
         ? html`<button data-event="${i}-${node.id}" data-nav="node:${node.id}">${contents}</button>`
@@ -49,10 +55,10 @@ export function projectEvents(view: Snapshot, preview = false) {
   if (preview && !latest) return ''
   return html`<details class="project-events">
     <summary>
-      ${preview ? '近期动态' : '项目动态'}
+      ${preview ? t('最近の動き', 'Recent activity') : t('プロジェクトの履歴', 'Project activity')}
       ${preview
         ? html`<span class="tiny"
-            >${events[latest.type] ?? '更新计划'} ·
+            >${eventLabel(latest.type)} ·
             ${time(
               latest.at,
               new Date(latest.at).toDateString() !== new Date(view.checked).toDateString(),

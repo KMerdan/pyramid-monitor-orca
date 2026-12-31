@@ -8,18 +8,20 @@
 
 ## 四个视图
 
-以下截图来自使用模拟数据的本地预览。点击图片可以放大。
+侧栏默认显示日文，点击顶部的 **EN** 切换到英文，点击 **日本語** 切回日文。任务标题等项目内容保留原文。复制的 Markdown 周报与 Monitor CLI 一致，始终使用英文。
+
+以下是使用模拟数据的日文界面截图。点击图片可以放大。
 
 <p align="center">
-<a href="docs/readme/monitor.png"><img src="docs/readme/monitor.png" width="24%" alt="监控，CHECK-203 需要先完成 API-202"></a> <a href="docs/readme/quality.png"><img src="docs/readme/quality.png" width="24%" alt="质量，变更行覆盖率为 88%，低于 90% 的门槛"></a> <a href="docs/readme/performance.png"><img src="docs/readme/performance.png" width="24%" alt="效能，实测 150 个 Token，其中 25 个未归因"></a> <a href="docs/readme/report.png"><img src="docs/readme/report.png" width="24%" alt="周报，所选的一周内交付两项任务"></a>
+<a href="docs/readme/monitor.png"><img src="docs/readme/monitor.png" width="24%" alt="概览，API-202 完成后才能开始 CHECK-203"></a> <a href="docs/readme/quality.png"><img src="docs/readme/quality.png" width="24%" alt="质量，变更行覆盖率为 88%，低于 90% 的门槛"></a> <a href="docs/readme/performance.png"><img src="docs/readme/performance.png" width="24%" alt="效能，实测 150 个 Token，其中 25 个未归因"></a> <a href="docs/readme/report.png"><img src="docs/readme/report.png" width="24%" alt="周报，所选的一周内交付两项任务"></a>
 </p>
 
-| 视图 | 这个例子告诉你什么 |
+| 页签（日文 / 英文） | 这个例子告诉你什么 |
 | --- | --- |
-| 监控 | `CHECK-203` 还得等 `API-202` 完成。 |
-| 质量 | 50 行改动中有 44 行被测试覆盖。覆盖率为 88%，还差 2 个百分点达标。 |
-| 效能 | 实测 150 个 Token，其中 125 个能归到 Pyramid 工作，另有 25 个未归因。估算值单独显示。 |
-| 周报 | 这一周交付了两项任务。可以选择一周的起始日期和显示时区。 |
+| 概要 / Overview | `CHECK-203` 还得等 `API-202` 完成。 |
+| 品質 / Quality | 50 行改动中有 44 行被测试覆盖。覆盖率为 88%，还差 2 个百分点达标。 |
+| 効率 / Performance | 实测 150 个 Token，其中 125 个归属于当前 Pyramid 计划，另有 25 个未归因。估算值单独显示。 |
+| 週報 / Weekly | 这一周交付了两项任务。可以选择一周的起始日期和显示时区。 |
 
 ## 本地试用
 
@@ -67,12 +69,14 @@ orca plugin install ./dist
 
 ## 没有显示数据时
 
-| 提示 | 如何处理 |
+| 提示（日文 / 英文） | 如何处理 |
 | --- | --- |
-| 工作树尚未注册 | 核对是否打开了登记时的目录，确认上级目录可读。 |
-| Monitor 未连接 | 检查服务和访问权限。连接恢复后，侧栏会自动重读。 |
-| 历史快照 | 这是上一次的读数。核对读取时间，等待更新。 |
+| 未登録の作業ツリー / Unregistered worktree | 工作树尚未登记。核对是否打开了登记时的目录，确认上级目录可读。 |
+| Monitor に未接続 / Monitor is offline | 无法连接 Monitor。检查服务和访问权限。连接恢复后，侧栏会自动重读。 |
+| 過去のスナップショット / Last known snapshot | 这是上一次的读数。核对读取时间，等待更新。 |
 
-要查看用量，请在 Monitor 中启用[会话历史](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)。测试和验收仍在 [Pyramid Task](https://github.com/KMerdan/pyramid-task) 中进行。
+如果没有显示 Token 用量，请在效能页展开 **使用量の集計元 / Usage sources**，检查 Monitor 是否收到了请求或工作进程的用量数据。[会话历史](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)是可选的数据来源。
+
+测试和验收仍在 [Pyramid Task](https://github.com/KMerdan/pyramid-task) 中进行。
 
 [各视图说明](docs/panels.md) · [连接与权限](docs/local-connection.md) · [开发与迁移](DEVELOPMENT.md) · [Orca 桌面实测进度](https://github.com/KMerdan/pyramid-monitor-orca/issues/7) · [插图许可](plugin/NOTICE)

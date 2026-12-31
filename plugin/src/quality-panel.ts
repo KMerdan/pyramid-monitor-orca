@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import type { Quality } from './view.ts'
 
 function tag(name: string, text = '', cls = '') {
@@ -48,18 +49,21 @@ export function showQuality(q: Quality, root: HTMLElement) {
   const field = tag('div','','measurement')
   field.dataset.gate = q.gate
   field.setAttribute('role','group')
-  field.setAttribute('aria-label','行覆盖率')
+  field.setAttribute('aria-label',t('行カバレッジ', 'Line coverage'))
   field.append(dial(q))
   const values = tag('div')
-  for (const [key,value] of [['已覆盖行',q.lines],['约定门槛',q.threshold]]) {
+  for (const [key,value] of [[t('カバー済みの行', 'Covered lines'),q.lines],[t('基準値', 'Threshold'),q.threshold]]) {
     const row = tag('div')
     row.append(tag('span',key),tag('b',value))
     values.append(row)
   }
   field.append(values)
   root.append(field)
-  for (const [name, entries] of [['测试结果',q.tests],['验收状态',q.steps]] as const) {
-    const group = tag('div','',name === '测试结果' ? 'tests' : 'checks')
+  for (const [key, name, entries] of [
+    ['tests', t('テスト結果', 'Test results'), q.tests],
+    ['checks', t('検収状況', 'Acceptance status'), q.steps],
+  ] as const) {
+    const group = tag('div', '', key)
     group.setAttribute('role','group')
     group.setAttribute('aria-label',name)
     for (const [key,value] of entries) {

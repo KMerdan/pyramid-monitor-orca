@@ -12,7 +12,7 @@ body {
   color: var(--foreground, #232833);
   background: var(--bg);
   font: 14px/1.45
-    var(--orca-font-family, -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif);
+    var(--orca-font-family, -apple-system, BlinkMacSystemFont, 'Hiragino Sans', system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 svg {
@@ -2251,7 +2251,18 @@ nav [aria-current='page'] .ico {
 
   .panes { --soft:var(--muted); --base:var(--bg); --ink:var(--text) }
   .report-head .project-name, .role-head .project-name { white-space:nowrap; max-inline-size:100% }
-  .mark { margin-right:6px }
+  .mark { flex: none }
+  @container (max-width: 308px) {
+    header .meta { padding-inline: 0 }
+    header .meta span { display: none }
+    header .meta { min-width: 25px; min-height: 28px }
+  }
+  @container (max-width: 252px) {
+    .mark { font-size: 13px; gap: 4px }
+    .mark svg { width: 18px }
+    header .meta { display: none }
+    header [data-language] { margin-inline-start: auto }
+  }
   .week-list .timeline button { grid-template-columns:10px minmax(0,1fr) auto }
   .week-list .timeline small { overflow-wrap:anywhere;white-space:normal }
   .report-focus .topline { display:flex; justify-content:space-between; gap:4px; flex-wrap:wrap }

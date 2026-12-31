@@ -15,11 +15,11 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies the root `LICENSE` and twenty-one reviewed files from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+Only `dist/` is the distributable plugin. The build copies the root `LICENSE` and the [files listed in the build script](dev/build.mjs) from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the [language helpers](plugin/src/i18n.ts), the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
 
 ## Connect a workspace
 
-Open the registered worktree in Orca. If the sidebar reports a missing registration or a denied scope, check the grant in Monitor and refresh. For remote workspaces or ordinary folders, switch to a registered local worktree. For a version error, check that Monitor supports v1 snapshots and subscriptions. When the service goes offline the sidebar clears the old view and retries with backoff.
+Open the registered worktree in Orca. If the sidebar shows **Unregistered worktree** or **Monitor denied access**, check the grant in Monitor and refresh. For remote workspaces or ordinary folders, switch to a registered local worktree. For **Incompatible Monitor version**, check that Monitor supports v1 snapshots and subscriptions. When the service goes offline the sidebar clears the old view and retries with backoff.
 
 The plugin never installs a service or requests a grant. It requires only Orca's `workspace:read` capability. The trusted Node worker also checks directory metadata, reads one Monitor-owned route file and connects to one fixed Unix socket on macOS or Linux. See the [local connection contract](docs/local-connection.md) for the exact paths, permissions, recovery behavior and service requirements.
 
@@ -31,7 +31,13 @@ npm run preview
 npm run preview -- --light
 ```
 
-The preview opens a separate Chromium window. It intercepts a reserved browser origin in memory and supplies hand-written display values through a stand-in frame bridge. The purple banner identifies the simulation. Close the preview window to exit. The development host, example data, tests and generated Orca types are excluded from the package. There is no production fixture toggle.
+The preview opens in a separate Chromium window. Use `npm run preview` for dark mode or add `-- --light` for light mode. The development host serves the packaged panel from memory and supplies [sample data](dev/sample.ts) through a simulated Orca bridge. The purple banner marks the offline preview. Close the window to exit.
+
+The sidebar defaults to Japanese. Select **EN** in the header for English or **日本語** to switch back. The panel saves only the language code (`ja` or `en`) in browser `localStorage` under `pyramid-monitor.language`. If browser storage is unavailable, the choice lasts until the panel closes. This requires no Orca settings or storage access.
+
+After installing Chromium, run `npm run screenshots` to regenerate all eight README screenshots. The command runs offline with sample data and writes to [docs/readme](docs/readme). For example, `monitor.png` shows the Japanese **概要** tab and `monitor.en.png` shows the English version. The Japanese and Chinese READMEs share the Japanese images.
+
+The package excludes the development host, sample data, tests and generated Orca types. There is no production fixture toggle.
 
 ## Verify
 
@@ -51,8 +57,8 @@ Keep the previous development folder available while evaluating this client. To 
 | Area | Prototype | This repository |
 | --- | --- | --- |
 | Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.2.0 |
-| Host access | Workspace, owned settings and storage | Workspace read only. No settings or storage access |
-| Presentation | Chinese navigation, light/dark palette, geometric pyramid | Shared visual language and four read-only page layouts |
+| Host access | Workspace, owned settings and storage | Workspace read only. No Orca settings or storage access |
+| Presentation | Chinese navigation, light/dark palette, geometric pyramid | Four read-only views in Japanese by default, with English available from the header |
 | Data | Direct runtime reads, watchers and metering | Local [Monitor](https://github.com/KMerdan/pyramid-monitor) supplies scoped responses |
 | Analytics | Computed in the sidebar | Engine-owned values. Synthetic examples exercise layout only |
 | Actions | Project selection in Orca | No task mutation, test execution, model launch or hook management |

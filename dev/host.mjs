@@ -5,7 +5,7 @@ import ts from 'typescript'
 export async function mount(page, readPanel, { simulated = false } = {}) {
   await page.route('**/*', async route => {
     const { origin, pathname } = new URL(route.request().url())
-    if (origin !== 'https://panel.test' || !['/plan-types.ts', '/plan.ts', '/plan-panel.ts', '/plan.css', '/workflow.ts', '/summary.ts', '/analytics.ts', '/measurements.ts', '/activity.ts', '/indicators.ts', '/coverage.ts', '/markup.ts', '/quality-panel.ts', '/report-panel.ts', '/chart.ts', '/panel.html', '/panel.css', '/panel.ts', '/art.ts'].includes(pathname)) {
+    if (origin !== 'https://panel.test' || !['/i18n.ts', '/plan-types.ts', '/plan.ts', '/plan-panel.ts', '/plan.css', '/workflow.ts', '/summary.ts', '/analytics.ts', '/measurements.ts', '/activity.ts', '/indicators.ts', '/coverage.ts', '/markup.ts', '/quality-panel.ts', '/report-panel.ts', '/chart.ts', '/panel.html', '/panel.css', '/panel.ts', '/art.ts'].includes(pathname)) {
       return route.abort()
     }
     const file = new URL('../dist/src' + pathname, import.meta.url)
@@ -17,7 +17,8 @@ export async function mount(page, readPanel, { simulated = false } = {}) {
       return route.fulfill({ body, contentType: 'text/javascript' })
     }
     if (pathname.endsWith('.html') && simulated) {
-      body = body.replace('<body>', '<body><aside style="text-align:center;font-size:12px;padding:4px;background:#493775;color:#fff;border-radius:6px;margin-bottom:8px">模拟数据 · 离线预览</aside>')
+      body = body.replace('</head>', '<style>html:lang(ja) aside [lang=en], html:lang(en) aside [lang=ja] { display: none }</style></head>')
+      body = body.replace('<body>', '<body><aside style="text-align:center;font-size:12px;padding:4px;background:#493775;color:#fff;border-radius:6px;margin-bottom:8px"><span lang="ja">サンプルデータ · オフラインプレビュー</span><span lang="en">Sample data · Offline preview</span></aside>')
     }
     return route.fulfill({ body, contentType: pathname.endsWith('.css') ? 'text/css' : 'text/html' })
   })

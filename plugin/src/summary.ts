@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import { coverageLabel, coveragePercent } from './coverage.ts'
 import { duration, qualitySignal } from './indicators.ts'
 import { glyph, html } from './markup.ts'
@@ -27,24 +28,24 @@ function assurance(view: Snapshot, qualityHighlighted: boolean) {
     const percent = Math.floor((1000 * lines.covered) / lines.total) / 10
     return html`<button class="reading assurance" data-tone="neutral" data-nav="quality">
       <span class="reading-title"
-        >${glyph('gate')}${lines.scope === 'changed' ? '变更行覆盖率' : '报告行覆盖率'}${glyph('next')}</span
+        >${glyph('gate')}${lines.scope === 'changed' ? t('変更行カバレッジ', 'Changed-line coverage') : t('行カバレッジ', 'Line coverage')}${glyph('next')}</span
       >
       <span class="reading-core"
         ><b>${percent}<small>%</small></b
         >${ring(percent)}</span
       >
       <span class="reading-note"
-        >${observed?.task ? '任务报告' : '独立测量'} · ${lines.covered} / ${lines.total} 行</span
+        >${observed?.task ? t('タスクのレポート', 'Task report') : t('個別の計測', 'Independent results')} · ${lines.covered} / ${lines.total}${t('行', ' lines')}</span
       >
     </button>`
   }
   const signal = qualitySignal(view, qualityHighlighted)
   const percent = c ? coveragePercent(c) : null
   const measured = c && percent !== null
-  const label = c ? '代码覆盖率' : signal.label
+  const label = c ? t('コードカバレッジ', 'Code coverage') : signal.label
   const value = c ? (measured ? percent : coverageLabel(c)) : signal.value
   const unit = measured ? '%' : c ? '' : signal.denominator ? ' / ' + signal.denominator : signal.unit
-  const note = c ? (measured ? coverageLabel(c) + ' · ' : '') + '门槛 ' + c.minimum + '%' : signal.note
+  const note = c ? (measured ? coverageLabel(c) + ' · ' : '') + t('基準 ', 'Target ') + c.minimum + '%' : signal.note
   const tone = c
     ? c.status === 'failed'
       ? 'risk'
@@ -78,9 +79,9 @@ function assurance(view: Snapshot, qualityHighlighted: boolean) {
 function resources(view: Snapshot) {
   const timing = view.monitor.workTime
   const isTime = !view.usage && timing.medianMs !== null
-  const label = isTime ? '用时中位数' : 'Token 用量'
-  const value = view.usage ?? (isTime ? duration(timing.medianMs!) : '查看角色')
-  const note = isTime ? timing.count + ' 次完整领取与提交' : view.usage ? '查看用量分布' : '暂无用量记录'
+  const label = isTime ? t('所要時間の中央値', 'Median time') : t('トークン使用量', 'Token usage')
+  const value = view.usage ?? (isTime ? duration(timing.medianMs!) : t('役割別', 'By role'))
+  const note = isTime ? t(`着手から提出まで ${timing.count}件`, `Claim to submission · ${timing.count}`) : view.usage ? t('使用量の内訳', 'View breakdown') : t('使用量の記録なし', 'No usage recorded')
   return html`<button class="reading resources" data-nav="performance">
     <span class="reading-title">${glyph(isTime ? 'clock' : 'bars')}${label}${glyph('next')}</span>
     <span class="reading-core"><b>${value}</b></span>
@@ -89,7 +90,7 @@ function resources(view: Snapshot) {
 }
 
 export function readings(view: Snapshot, qualityHighlighted: boolean) {
-  return html`<div class="readings" role="group" aria-label="质量与效能">
+  return html`<div class="readings" role="group" aria-label="${t('品質と効率', 'Quality and performance')}">
     ${assurance(view, qualityHighlighted)}${resources(view)}
   </div>`
 }

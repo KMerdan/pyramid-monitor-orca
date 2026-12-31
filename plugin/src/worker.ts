@@ -14,7 +14,8 @@ import {
   windowBounds,
 } from './report.ts'
 import type { PanelReply, ReportReply } from './view.ts'
-import { fields } from './wire.ts'
+import { fields, object } from './wire.ts'
+import { withLocale, type Language } from './i18n.ts'
 
 const restart = { kind: 'restart' } as const
 
@@ -92,7 +93,7 @@ export default function activate(api: OrcaWorkerApi) {
   }
 
   let currentFocus: string | undefined
-  async function next(watch: Watch): Promise<PanelReply> {
+  async function next(watch: Watch, language: Language): Promise<PanelReply> {
     const { signal } = watch.controller
     if (!watch.stream && watch.queued === undefined) {
       const binding = await resolveBinding(api, signal, currentFocus)
@@ -124,7 +125,8 @@ export default function activate(api: OrcaWorkerApi) {
     if (typeof update === 'string') return { kind: update }
     watch.cursor = update.cursor
     watch.reading = update
-    return panelJSON(present(update, matchingBranch(watch.binding, update.insights?.branch)))
+    const branch = matchingBranch(watch.binding, update.insights?.branch)
+    return panelJSON(withLocale(language, () => present(update, branch)))
   }
 
   async function handle(
@@ -132,7 +134,11 @@ export default function activate(api: OrcaWorkerApi) {
     input: unknown,
     { panel, signal }: PanelRequestContext,
   ): Promise<PanelReply> {
-    if (input !== null || panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
+    // A null request from an older frame uses the default. Never forward
+    // the panel language to Monitor or retain it in a shared subscription.
+    const language = input === null ? 'ja'
+      : object(input) && Object.keys(input).length === 1 && Object.hasOwn(input, 'language') ? input.language : undefined
+    if ((language !== 'ja' && language !== 'en') || panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
       return { kind: 'error' }
     }
     if (signal.aborted) return restart
@@ -148,7 +154,7 @@ export default function activate(api: OrcaWorkerApi) {
     watch.busy = true
     let reply: PanelReply = { kind: 'error' }
     try {
-      reply = await next(watch)
+      reply = await next(watch, language)
       return watch.controller.signal.aborted ? restart : reply
     } catch {
       return { kind: 'error' }
@@ -216,11 +222,12 @@ export default function activate(api: OrcaWorkerApi) {
 
   function parseReportInput(input: unknown) {
     try {
-      fields(input, ['mode', 'timeZone'], ['start', 'end', 'asOf'])
+      fields(input, ['mode', 'timeZone'], ['start', 'end', 'asOf', 'language'])
     } catch {
       return
     }
-    const { mode, timeZone, start, end, asOf } = input
+    const { mode, timeZone, start, end, asOf, language = 'ja' } = input
+    if (language !== 'ja' && language !== 'en') return
     if ((mode !== 'window' && mode !== 'active') || !validTimeZone(timeZone)) return
     if (start === undefined && end !== undefined) return
     let cutoff: string
@@ -240,7 +247,7 @@ export default function activate(api: OrcaWorkerApi) {
       range = { start, end: finish, time_zone: timeZone }
     }
     if (!windowBounds(range)) return
-    return { mode, asOf: cutoff, window: range } as const
+    return { language, mode, asOf: cutoff, window: range } as const
   }
 
   async function handleReport(input: unknown, { panel, signal }: PanelRequestContext): Promise<ReportReply> {
@@ -248,8 +255,9 @@ export default function activate(api: OrcaWorkerApi) {
       return { kind: 'error' }
     }
     const observed = watches.get(panel.id)
-    const query = parseReportInput(input)
-    if (!query) return { kind: 'invalid' }
+    const parsed = parseReportInput(input)
+    if (!parsed) return { kind: 'invalid' }
+    const { language, ...query } = parsed
     if (signal.aborted) return restart
     cancelReport(panel.id)
     const controller = new AbortController()
@@ -271,7 +279,7 @@ export default function activate(api: OrcaWorkerApi) {
       if (typeof current === 'string') return { kind: current }
       if (!sameBinding(current, binding) || observed !== watches.get(panel.id)) return restart
       try {
-        return panelJSON({ kind: 'report', report: presentReport(outcome.reading, outcome.search) })
+        return panelJSON({ kind: 'report', report: withLocale(language, () => presentReport(outcome.reading, outcome.search)) })
       } catch {
         return { kind: 'protocol' }
       }

@@ -1,3 +1,4 @@
+import { locale, t } from './i18n.ts'
 import type { Disclosure, ReportReply, ReportRequest, WeeklyReport } from './view.ts'
 
 const COMMON_ZONES = [
@@ -14,20 +15,43 @@ const COMMON_ZONES = [
 const zonePattern = /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/
 const datePattern = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
 
-const reportErrors: Record<Exclude<ReportReply['kind'], 'report'>, [string, string, boolean]> = {
-  workspace: ['请选择工作区', '在 Orca 中打开已注册的本机 Git 工作树后重试。', false],
-  unavailable: ['历史周报暂不可用', '无法连接本机 Monitor 服务，请检查服务状态后重试。', true],
-  unregistered: ['工作树尚未注册', '请在本机 Monitor 中检查此工作树的注册信息，然后重试。', true],
-  remote: ['需要本机工作树', '请在 Orca 中切换到已注册的本机 Git 工作树。', false],
-  revoked: ['Monitor 拒绝访问', '请在本机 Monitor 中确认此工作树的授权，然后重试。', true],
-  incompatible: ['Monitor 版本不兼容', '请使用支持 v1 协议的 Monitor 服务，然后重试。', true],
-  unsupported: ['服务暂不支持周报', '当前 Monitor 服务未启用 monitor.report 能力，请升级后重试。', true],
-  protocol: ['周报校验失败', '收到的周报格式或指标不完整，已拒绝展示。', true],
-  expired: ['快照已过期', 'Monitor 历史快照在读取期间已刷新，请重新加载该周报。', true],
-  invalid: ['参数无效', '请检查所选起始日期与显式 IANA 时区。', false],
-  denied: ['无法读取工作区', '请检查 Orca 中的工作区读取权限。', false],
-  error: ['周报读取失败', '读取历史周报时发生错误，请稍后重试。', true],
-  restart: ['正在更新历史周报…', '', false],
+type ReportError = Exclude<ReportReply['kind'], 'report'>
+
+function reportError(reason: ReportError): [string, string, boolean] {
+  const messages: Record<ReportError, [string, string, boolean]> = {
+    workspace: [t('ワークスペースを選択してください', 'Select a workspace'),
+      t('Orca で登録済みのローカル Git ワークツリーを開いてください。', 'Open a registered local Git worktree in Orca.'), false],
+    unavailable: [t('週報を利用できません', 'Weekly report unavailable'),
+      t('ローカルの Monitor に接続できません。サービスの状態を確認し、再試行してください。',
+        'Could not connect to the local Monitor service. Check the service and try again.'), true],
+    unregistered: [t('ワークツリーが未登録です', 'Worktree not registered'),
+      t('ローカルの Monitor でこのワークツリーの登録を確認し、再試行してください。',
+        'Check that this worktree is registered with the local Monitor service, then try again.'), true],
+    remote: [t('ローカルのワークツリーが必要です', 'Local worktree required'),
+      t('Orca で登録済みのローカル Git ワークツリーに切り替えてください。', 'Switch to a registered local Git worktree in Orca.'), false],
+    revoked: [t('Monitor がアクセスを拒否しました', 'Monitor denied access'),
+      t('ローカルの Monitor でこのワークツリーへのアクセス権を確認し、再試行してください。',
+        'Check access to this worktree in the local Monitor service, then try again.'), true],
+    incompatible: [t('Monitor のバージョンに互換性がありません', 'Incompatible Monitor version'),
+      t('プロトコル v1 に対応した Monitor で再試行してください。', 'Try again with a Monitor service that supports protocol v1.'), true],
+    unsupported: [t('週報に対応していません', 'Weekly reports unsupported'),
+      t('現在の Monitor は monitor.report に対応していません。サービスを更新して再試行してください。',
+        'This version of Monitor lacks monitor.report support. Update the service and try again.'), true],
+    protocol: [t('週報を検証できません', 'Could not validate the report'),
+      t('形式が正しくないか、必要な指標が不足しているため表示できません。',
+        'The report format is invalid or required metrics are missing.'), true],
+    expired: [t('スナップショットの有効期限が切れました', 'Snapshot expired'),
+      t('読み込み中に Monitor の履歴が更新されました。週報を再読み込みしてください。',
+        'Monitor updated its history while the report was loading. Reload the report.'), true],
+    invalid: [t('週報の設定が正しくありません', 'Invalid report settings'),
+      t('開始日と IANA タイムゾーンを確認してください。', 'Check the start date and IANA time zone.'), false],
+    denied: [t('ワークスペースを読み取れません', 'Cannot read the workspace'),
+      t('Orca のワークスペースの読み取り権限を確認してください。', 'Check the workspace read permissions in Orca.'), false],
+    error: [t('週報を読み込めません', 'Could not load the weekly report'),
+      t('しばらくしてから再試行してください。', 'Please try again later.'), true],
+    restart: [t('週報を更新しています…', 'Updating weekly report…'), '', false],
+  }
+  return messages[reason]
 }
 
 export type ReportController = {
@@ -41,7 +65,7 @@ export type ReportState =
   | { kind: 'idle' }
   | { kind: 'loading'; label: string }
   | { kind: 'report'; report: WeeklyReport }
-  | { kind: 'error'; reason: Exclude<ReportReply['kind'], 'report'> }
+  | { kind: 'error'; reason: ReportError }
 
 export function detectTimeZone(): string {
   try {
@@ -166,7 +190,7 @@ export function createReportPanel(
       try {
         await clipboard.writeText(text)
         fallbackOpen = false
-        copyStatus = '已复制已脱敏 Markdown（仅含所选周报）'
+        copyStatus = t('選択した週報の匿名化済み Markdown をコピーしました。', 'Copied the selected report as redacted Markdown.')
         onAnnounce(copyStatus)
         render()
         return
@@ -175,7 +199,7 @@ export function createReportPanel(
       }
     }
     fallbackOpen = true
-    copyStatus = '剪贴板不可用，请手动选择并复制下方已脱敏 Markdown'
+    copyStatus = t('クリップボードを使用できません。下の匿名化済み Markdown を選択してコピーしてください。', 'Clipboard unavailable. Select and copy the redacted Markdown below.')
     onAnnounce(copyStatus)
     render()
     const box = container.querySelector<HTMLTextAreaElement>('#report-markdown')
@@ -189,13 +213,15 @@ export function createReportPanel(
     const controls = document.createElement('div')
     controls.className = 'report-controls'
 
-    const notice = textTag('p', '历史周报 · 独立于实时状态（仅只读展示与用户主动复制）', 'report-banner')
+    const notice = textTag('p', t('週報は現在の状態と分けて表示します。内容は読み取り専用で、必要なときにコピーできます。', 'Weekly reports are separate from live status. You can read or copy them.'), 'report-banner')
     controls.append(notice)
 
     const navRow = document.createElement('div')
     navRow.className = 'report-nav'
+    navRow.setAttribute('role', 'group')
+    navRow.setAttribute('aria-label', t('対象週の選択', 'Choose a week'))
 
-    const prevBtn = textTag('button', '上一周') as HTMLButtonElement
+    const prevBtn = textTag('button', t('前の週', 'Previous week')) as HTMLButtonElement
     prevBtn.type = 'button'
     prevBtn.dataset.action = 'prev-week'
     prevBtn.disabled = !selectedStart && !currentReport
@@ -206,7 +232,7 @@ export function createReportPanel(
       requestWindow(selectedStart)
     })
 
-    const activeBtn = textTag('button', '最近活跃周') as HTMLButtonElement
+    const activeBtn = textTag('button', t('直近の活動週', 'Last active week')) as HTMLButtonElement
     activeBtn.type = 'button'
     activeBtn.dataset.action = 'active-week'
     activeBtn.addEventListener('click', () => {
@@ -214,7 +240,7 @@ export function createReportPanel(
       requestActive()
     })
 
-    const nextBtn = textTag('button', '下一周') as HTMLButtonElement
+    const nextBtn = textTag('button', t('次の週', 'Next week')) as HTMLButtonElement
     nextBtn.type = 'button'
     nextBtn.dataset.action = 'next-week'
     nextBtn.disabled = !selectedStart && !currentReport
@@ -233,10 +259,11 @@ export function createReportPanel(
 
     const dateWrap = document.createElement('label')
     dateWrap.htmlFor = 'report-start'
-    dateWrap.append(textTag('span', '周起始日'))
+    dateWrap.append(textTag('span', t('週の開始日', 'Week start')))
     const dateInput = document.createElement('input')
     dateInput.id = 'report-start'
     dateInput.type = 'date'
+    dateInput.lang = locale()
     dateInput.value = selectedStart ?? currentReport?.start ?? ''
     dateInput.addEventListener('change', () => {
       if (!validDate(dateInput.value)) return
@@ -247,9 +274,10 @@ export function createReportPanel(
 
     const zoneWrap = document.createElement('label')
     zoneWrap.htmlFor = 'report-zone'
-    zoneWrap.append(textTag('span', '显式时区'))
+    zoneWrap.append(textTag('span', t('タイムゾーン', 'Time zone')))
     const zoneSelect = document.createElement('select')
     zoneSelect.id = 'report-zone'
+    zoneSelect.lang = locale()
     for (const z of buildZones()) {
       const opt = document.createElement('option')
       opt.value = z
@@ -274,10 +302,12 @@ export function createReportPanel(
       const card = document.createElement('section')
       card.className = 'report-state'
       card.append(
-        textTag('h1', state.kind === 'loading' ? state.label : '正在准备历史周报…'),
+        textTag('h1', state.kind === 'loading' ? state.label : t('週報を準備しています…', 'Preparing weekly report…')),
         textTag(
           'p',
-          `时区 ${timeZone}${selectedStart ? ` · 起始 ${selectedStart}` : ' · 默认上一个完整周一至周一'}`,
+          selectedStart
+            ? t(`${timeZone} · ${selectedStart} からの1週間`, `${timeZone} · Week starting ${selectedStart}`)
+            : t(`${timeZone} · 前週の月曜から日曜まで`, `${timeZone} · Last full week, Monday through Sunday`),
         ),
       )
       body.append(card)
@@ -285,14 +315,14 @@ export function createReportPanel(
     }
 
     if (state.kind === 'error') {
-      const [title, hint, retryable] = reportErrors[state.reason]
+      const [title, hint, retryable] = reportError(state.reason)
       const card = document.createElement('section')
       card.className = 'report-state'
       card.dataset.emphasis = 'attention'
       card.append(textTag('h1', title))
       if (hint) card.append(textTag('p', hint))
       if (retryable) {
-        const retryBtn = textTag('button', '重新加载', 'report-action') as HTMLButtonElement
+        const retryBtn = textTag('button', t('再読み込み', 'Reload'), 'report-action') as HTMLButtonElement
         retryBtn.type = 'button'
         retryBtn.dataset.action = 'retry-report'
         retryBtn.addEventListener('click', () => {
@@ -323,9 +353,10 @@ export function createReportPanel(
     const rangeMeta = document.createElement('dl')
     rangeMeta.className = 'report-meta'
     const metaPairs: [string, string][] = [
-      ['本地时间范围', `${report.start} 至 ${report.end}（不含）· ${report.timeZone}`],
-      ['UTC 对应区间', `${report.startUtc} – ${report.endUtc}`],
-      ['统计截点 UTC', report.asOf],
+      [t('現地時間', 'Local dates'), t(`${report.start} 〜 ${report.end}（終了日を除く）· ${report.timeZone}`,
+        `${report.start} to ${report.end} (exclusive) · ${report.timeZone}`)],
+      [t('対象期間（UTC）', 'Period (UTC)'), `${report.startUtc} – ${report.endUtc}`],
+      [t('集計時点（UTC）', 'Cutoff (UTC)'), report.asOf],
     ]
     for (const [k, v] of metaPairs) {
       const row = document.createElement('div')
@@ -340,7 +371,7 @@ export function createReportPanel(
 
     const copyBar = document.createElement('div')
     copyBar.className = 'report-copy-bar'
-    const copyBtn = textTag('button', '复制 Markdown', 'report-action') as HTMLButtonElement
+    const copyBtn = textTag('button', t('Markdown をコピー', 'Copy Markdown'), 'report-action') as HTMLButtonElement
     copyBtn.type = 'button'
     copyBtn.dataset.action = 'copy-markdown'
     copyBtn.addEventListener('click', () => {
@@ -348,7 +379,7 @@ export function createReportPanel(
     })
     copyBar.append(copyBtn)
     if (report.continueActiveStart) {
-      const continueBtn = textTag('button', '继续向前查找', 'report-secondary') as HTMLButtonElement
+      const continueBtn = textTag('button', t('さらにさかのぼる', 'Search further back'), 'report-secondary') as HTMLButtonElement
       continueBtn.type = 'button'
       continueBtn.dataset.action = 'continue-active'
       const nextStart = report.continueActiveStart
@@ -370,13 +401,14 @@ export function createReportPanel(
       fallback.className = 'report-fallback'
       const label = document.createElement('label')
       label.htmlFor = 'report-markdown'
-      label.textContent = '已脱敏 Markdown（手选复制）'
+      label.textContent = t('匿名化済み Markdown（手動コピー用）', 'Redacted Markdown for manual copying')
       const area = document.createElement('textarea')
       area.id = 'report-markdown'
+      area.lang = 'en' // The exported Markdown follows the Monitor CLI.
       area.readOnly = true
       area.rows = 8
       area.value = report.markdown
-      const selectBtn = textTag('button', '全选文本', 'report-secondary') as HTMLButtonElement
+      const selectBtn = textTag('button', t('すべて選択', 'Select all'), 'report-secondary') as HTMLButtonElement
       selectBtn.type = 'button'
       selectBtn.dataset.action = 'select-markdown'
       selectBtn.addEventListener('click', () => {
@@ -389,7 +421,7 @@ export function createReportPanel(
 
     body.append(summary)
 
-    const activityHeading = textTag('h2', '历史区间活动', 'report-heading')
+    const activityHeading = textTag('h2', t('期間中の活動', 'Activity during the period'), 'report-heading')
     body.append(activityHeading)
 
     for (const section of report.activity) {
@@ -409,11 +441,12 @@ export function createReportPanel(
 
     const statusBlock = document.createElement('section')
     statusBlock.className = 'report-block report-status-block'
-    statusBlock.append(textTag('h2', '截至时间点的状态', 'report-heading'))
+    statusBlock.append(textTag('h2', t('集計時点の状態', 'Status at the cutoff'), 'report-heading'))
     statusBlock.append(
       textTag(
         'p',
-        `观测时间：${report.status.observed}（${report.status.freshness}）。与上方区间历史活动分别统计。`,
+        t(`${report.status.observed}（${report.status.freshness}）。期間中の活動とは別に記録した状態です。`,
+          `${report.status.observed} (${report.status.freshness}). This snapshot is separate from activity during the period.`),
         'report-subnote',
       ),
     )
@@ -426,13 +459,13 @@ export function createReportPanel(
     }
     const headRow = document.createElement('div')
     headRow.append(
-      textTag('dt', '关联 Git HEAD'),
-      textTag('dd', report.status.gitHead ?? '未知（未采集或非当前观测）'),
+      textTag('dt', t('記録された Git HEAD', 'Observed Git HEAD')),
+      textTag('dd', report.status.gitHead ?? t('不明（未収集または最新の状態を未確認）', 'Unknown (missing or out of date)')),
     )
     statusList.append(headRow)
     statusBlock.append(statusList)
     if (report.status.gitHead) {
-      statusBlock.append(textTag('p', '历史审计记录不能证明该 Git HEAD 已通过当前审批。', 'report-subnote'))
+      statusBlock.append(textTag('p', t('過去の監査記録だけでは、この Git HEAD の承認を確認できません。', 'Past audits do not establish approval for this Git HEAD.'), 'report-subnote'))
     }
     body.append(statusBlock)
 

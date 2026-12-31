@@ -1,3 +1,4 @@
+import { t, locale, pageLabels, switchLabel } from './i18n.ts'
 import { logo } from './art.ts'
 import { quality, performance } from './analytics.ts'
 import { timeline } from './activity.ts'
@@ -21,23 +22,22 @@ let updateChart: ReturnType<typeof chart> | undefined
 let chartOptions: ChartOptions = {}
 const canvas = document.createElement('div')
 const pages = [
-  ['monitor', '监控', 'monitor'],
-  ['quality', '质量', 'gate'],
-  ['performance', '效能', 'bars'],
-  ['report', '周报', 'calendar'],
-]
+  ['monitor', 'monitor'],
+  ['quality', 'gate'],
+  ['performance', 'bars'],
+  ['report', 'calendar'],
+] as const
 type Screen = { route: string; filter: string; focus?: string; scroll?: number; expanded?: string[] }
 const home = (): Screen => ({ route: 'monitor', filter: '' })
 let history: Screen[] = [home()]
 let focusKey: string | undefined
 const current = () => history[history.length - 1]
-const refreshButton = html`<button class="sicon" data-nav="refresh" title="刷新" aria-label="刷新">
-  ${glyph('rotate')}
-</button>`
 const brand = html`<div class="mark">${svg(logo)}Pyramid Monitor</div>`
 
 function renderPlan(view: Snapshot) {
   const { route, filter } = current()
+  const labels = pageLabels()
+  const reload = t('更新', 'Refresh')
   const active = history[0].route
   const [primary] = next(view)
   document.body.dataset.scene =
@@ -61,7 +61,7 @@ function renderPlan(view: Snapshot) {
   const context = html`<button
     class="meta"
     data-nav="project"
-    aria-label="当前项目 ${view.project}，分支 ${view.branch}，查看绑定"
+    aria-label="${t(`現在のプロジェクト ${view.project}、ブランチ ${view.branch}。接続先を表示`, `Current project ${view.project}, branch ${view.branch}. View connection`)}"
   >
     ${glyph('fork')}<span>${view.branch}</span>
   </button>`
@@ -69,25 +69,31 @@ function renderPlan(view: Snapshot) {
     <header>
       ${history.length === 1
         ? brand
-        : html`<button class="back" data-nav="back">${glyph('back')}返回</button>`}
-      ${context}${refreshButton}
+        : html`<button class="back" data-nav="back">${glyph('back')}${t('戻る', 'Back')}</button>`}
+      ${context}
+      <button type="button" data-language title="${switchLabel()}" aria-label="${switchLabel()}">
+        <span lang="${t('en', 'ja')}">${t('EN', '日本語')}</span>
+      </button>
+      <button class="sicon" data-nav="refresh" title="${reload}" aria-label="${reload}">
+        ${glyph('rotate')}
+      </button>
     </header>
     ${history.length === 1
-      ? html`<nav aria-label="项目监控">
+      ? html`<nav aria-label="${t('プロジェクトのモニタリング', 'Project monitor')}">
           ${pages.map(
-            ([key, title, icon]) =>
+            ([key, icon]) =>
               html`<button data-page="${key}" aria-current="${key === active ? 'page' : 'false'}">
-                ${glyph(icon)}${title}
+                ${glyph(icon)}${labels[key]}
               </button>`,
           )}
         </nav>`
       : ''}
     <div class="content" tabindex="-1">${page}</div>
     <footer class="foot">
-      <span class="tiny">${glyph('eye')}只读</span>
-      <button class="tiny" data-nav="project">计划 v${view.revision} · 图 v${view.graph}</button>
+      <span class="tiny">${glyph('eye')}${t('読み取り専用', 'Read only')}</span>
+      <button class="tiny" data-nav="project">${t('計画', 'Plan')} v${view.revision} · ${t('グラフ', 'Graph')} v${view.graph}</button>
       <span class="tiny"
-        >${view.live && route !== 'monitor' ? html`<i class="live"></i>监听中` : glyph('clock')}
+        >${view.live && route !== 'monitor' ? html`<i class="live"></i>${t('接続中', 'Live')}` : glyph('clock')}
         ${time(view.checked)}</span
       >
     </footer>
@@ -134,20 +140,20 @@ function highlights() {
     )
       latest.set(e.node, e)
   const first = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(zone.format(Date.parse(startUtc)))
-  slot.innerHTML = html`<h2>本周计划动态</h2>
-    ${answer.omitted ? hint('仅展示最近事件中属于本周的部分。') : ''}
+  slot.innerHTML = html`<h2>${t('今週の計画履歴', 'Plan activity this week')}</h2>
+    ${answer.omitted ? hint(t('最近のイベントのうち、今週の分だけを表示しています。', 'Only recent events from this week are shown.')) : ''}
     <div class="daily">
       ${days.map(
         (total, i) =>
           html`<div>
             <b>${total}</b> <i style="height:${(100 * total) / Math.max(...days)}%"></i
-            ><small>周${'一二三四五六日'[(first + i) % 7]}</small>
+            ><small>${t('月 火 水 木 金 土 日', 'Mon Tue Wed Thu Fri Sat Sun').split(' ')[(first + i) % 7]}</small>
           </div>`,
       )}
     </div>
     ${timeline(answer, latest.size ? [...latest.values()] : rows.reverse())}
     ${answer.serial.length || answer.suggested.length
-      ? html`<button class="tiny" data-nav="monitor">查看当前下一步${glyph('next')}</button>`
+      ? html`<button class="tiny" data-nav="monitor">${t('次の作業を見る', 'See next step')}${glyph('next')}</button>`
       : ''}`.value
 }
 
@@ -179,15 +185,15 @@ function render(focus?: string, expanded = expandedDetails()) {
     if (data.split) {
       const { total, linked, rest } = data.split
       target.innerHTML = html`<div class="assigned">
-        <div class="between"><span>Pyramid 归因</span><b>${linked.toLocaleString('zh-CN')}</b></div>
+        <div class="between"><span>${t('Pyramid に帰属', 'Pyramid')}</span><b>${linked.toLocaleString(locale())}</b></div>
         ${total
           ? html`<progress
               max="${total}"
               value="${linked}"
-              aria-label="Pyramid 占工作树实测的比例"
+              aria-label="${t('実測トークンのうち Pyramid が占める割合', 'Pyramid share of measured tokens')}"
             ></progress>`
           : ''}
-        <div class="between"><span>未归因</span><b>${rest.toLocaleString('zh-CN')}</b></div>
+        <div class="between"><span>${t('未分類', 'Unassigned')}</span><b>${rest.toLocaleString(locale())}</b></div>
       </div>`.value
     }
     target.append(canvas)
@@ -315,11 +321,12 @@ export function showPlan(data: Dashboard, page: Page, refreshPanel: () => void, 
   render(active, restore ? current().expanded ?? [] : undefined)
   window.scrollTo(0, scroll)
   void inspectSelection()
-  announce.textContent = '已读取 ' + answer.project + '，图版本 ' + answer.graph
+  announce.textContent = t(`${answer.project} を読み込みました。グラフ v${answer.graph}`, `Loaded ${answer.project}, graph v${answer.graph}`)
 }
 
 function selector(el: Element | null) {
   if (!el || !main.contains(el)) return undefined
+  if (el.hasAttribute('data-language')) return 'button[data-language]'
   if (el.hasAttribute('data-key'))
     return '#role-chart button[data-key="' + CSS.escape(el.getAttribute('data-key')!) + '"]'
   if (el.matches('.chart svg')) return '#role-chart svg'
@@ -391,14 +398,14 @@ async function inspectSelection() {
   const note = document.createElement('p')
   note.className = 'tiny inspect-status'
   note.setAttribute('role', 'status')
-  note.textContent = '正在核对当前记录…'
+  note.textContent = t('現在の記録を確認中…', 'Checking current records…')
   main.querySelector('.content')?.append(note)
   const result = await orca.plugin
     .request('inspectPlan', { selection, graph: plan.graph }, { signal, timeoutMs: 10000 })
     .catch(() => null)
   if (signal.aborted || answer !== plan || route !== current().route) return
   if (!result) {
-    note.textContent = '暂时无法核对最新记录。上方只显示当前快照中的内容。'
+    note.textContent = t('最新の記録を確認できません。現在のスナップショットのみを表示しています。', 'Unable to verify the latest records. Showing only the current snapshot.')
     return
   }
   if (result.definition) {

@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import { projectEvents, timeline } from './activity.ts'
 import { duration, issues } from './indicators.ts'
 import { reports } from './measurements.ts'
@@ -8,13 +9,25 @@ import { html, svg, glyph, row, section, facts, hint } from './markup.ts'
 import type { Quality } from './view.ts'
 import { nodeRow } from './workflow.ts'
 
-const personas = [
-  ['plan', '规划', '需求追踪', '需求同时关联了可执行任务和验收关卡。'],
-  ['execute', '执行', '首次审计通过', '统计实现、集成和风险控制任务，暂缓不计。'],
-  ['check', '检查', '已判定的审计', '按通过或失败次数统计，审计总次数含暂缓。'],
-  ['advise', '建议', '顾问调用', '只统计已记录的顾问调用，无法确认采纳情况。'],
-  ['independent', '独立核查', '验收定义完整', '核对验收条件和证据要求，不调用模型。'],
-] as const
+function rolesForDisplay() {
+  return [
+    ['plan', t('計画', 'Planner'), t('要件の追跡', 'Requirement traceability'),
+      t('実行可能なタスクと受け入れゲートの両方に関連付けた要件を数えます。',
+        'Counts requirements linked to both an executable task and an acceptance gate.')],
+    ['execute', t('実装', 'Implementer'), t('初回監査に合格', 'Passed on first audit'),
+      t('実装、統合、リスク対策のタスクが対象です。保留中の判定は除きます。',
+        'Covers implementation, integration and risk mitigation. Deferred audits are excluded.')],
+    ['check', t('検証', 'Verifier'), t('判定済みの監査', 'Audits with a verdict'),
+      t('合格または不合格の監査を数えます。総数には保留中の監査も含みます。',
+        'Counts audits that passed or failed. The total includes deferred audits.')],
+    ['advise', t('助言', 'Advisor'), t('助言の依頼', 'Advisor calls'),
+      t('記録された依頼のみを数えます。助言を採用したかどうかは不明です。',
+        'Counts recorded calls. The records do not show whether the advice was used.')],
+    ['independent', t('独立検証', 'Independent review'), t('受け入れ要件の充足', 'Defined acceptance criteria'),
+      t('受け入れ条件と必要な証拠が定義されているかを確認します。モデルは呼び出しません。',
+        'Checks for defined acceptance criteria and evidence requirements without calling a model.')],
+  ] as const
+}
 
 function heading(view: Snapshot, title: string) {
   return html`<div class="between report-head">
@@ -25,7 +38,7 @@ function heading(view: Snapshot, title: string) {
   </div>`
 }
 
-function metric(view: Snapshot, selection: string) {
+function metric(view: Snapshot, selection: string, personas: ReturnType<typeof rolesForDisplay>) {
   const { qa, progress } = view.monitor
   const ratios: Record<Persona | 'independent', [number, number | null]> = {
     plan: [qa.traced, qa.requirements],
@@ -38,7 +51,10 @@ function metric(view: Snapshot, selection: string) {
   const [key, name, title, description] = personas[i]
   const [count, total] = ratios[key]
   const measured = !!total || (key === 'advise' && view.attempts != null)
-  const unknown = ['未声明', '尚无判定', '暂无审计', '暂无记录', '暂无任务'][i]
+  const unknown = [
+    t('未定義', 'Not set'), t('未判定', 'No verdict'), t('監査なし', 'No audits'),
+    t('記録なし', 'No records'), t('タスクなし', 'No tasks'),
+  ][i]
   const destination =
     key === 'independent'
       ? 'quality:gaps'
@@ -55,13 +71,13 @@ function metric(view: Snapshot, selection: string) {
     ${total ? html`<div class="track"><i style="width:${(100 * count) / total}%"></i></div>` : ''}
     <p class="tiny">${description}</p>
     ${key !== 'independent'
-      ? html`<button class="tiny" data-role-volume="${key}">查看${name}用量${glyph('next')}</button>`
+      ? html`<button class="tiny" data-role-volume="${key}">${t(`${name}の使用量を見る`, `View usage for ${name}`)}${glyph('next')}</button>`
       : ''}
     <div class="between role-links">
       <button data-nav="${destination}">
-        ${key === 'independent' ? '查看定义缺口' : '查看质量'}${glyph('next')}
+        ${key === 'independent' ? t('不足項目を見る', 'View missing details') : t('品質を見る', 'View quality')}${glyph('next')}
       </button>
-      <button data-related="${key}">${key === 'plan' ? '计划动态' : '关联任务与动态'}${glyph('next')}</button>
+      <button data-related="${key}">${key === 'plan' ? t('計画の履歴', 'Plan activity') : t('関連タスクと履歴', 'Tasks and activity')}${glyph('next')}</button>
     </div>
   </div>`
 }
@@ -77,35 +93,41 @@ export function performance(view: Snapshot, key: Persona | 'independent') {
       (key === 'plan' && (event.type.startsWith('plan.') || event.type === 'task.expanded')) ||
       (event.node && ids.includes(event.node)),
   )
+  const personas = rolesForDisplay()
   const name = personas.find(([k]) => k === key)![1]
+  const short = { plan: 'Plan', execute: 'Build', check: 'Verify', advise: 'Advise', independent: 'Review' }
   const crew = html`<div class="between role-head">
-      <h1>角色表现</h1>
+      <h1>${t('ロール別の実績', 'Role performance')}</h1>
       <span class="tiny project-name">${view.project}</span>
     </div>
-    <div class="crew" role="group" aria-label="角色">
+    <div class="crew" role="group" aria-label="${t('ロール', 'Roles')}">
       ${personas.map(
         ([k, label], i) =>
-          html`<button aria-pressed="${String(key === k)}" data-persona="${k}">
-            ${svg(portrait(i))}${label}
+          html`<button aria-pressed="${String(key === k)}" data-persona="${k}" title="${label}"
+            aria-label="${t(label, short[k] + ' · ' + label)}">
+            ${svg(portrait(i))}${t(label, short[k])}
           </button>`,
       )}
     </div>
-    ${metric(view, key)}`
+    ${metric(view, key, personas)}`
   return html`${workTime.medianMs !== null
       ? html`<details class="timing">
           <summary>
-            <span>${glyph('clock')}提交用时中位数</span><b>${duration(workTime.medianMs)}</b>${glyph('next')}
+            <span>${glyph('clock')}${t('提出までの時間の中央値', 'Median time to submission')}</span><b>${duration(workTime.medianMs)}</b>${glyph('next')}
           </summary>
           <p class="copy">
-            按 ${workTime.count} 次完整的领取到提交记录计算，排除暂停和跨计划修订的尝试。包含等待时间。
+            ${t(
+              `着手から提出までの記録${workTime.count}件が対象です。一時停止や計画の改訂をまたぐ記録は除き、待ち時間は含めます。`,
+              `Based on ${workTime.count} complete claim-to-submission intervals, including wait time. Paused attempts and attempts spanning plan revisions are excluded.`,
+            )}
           </p>
         </details>`
       : ''}
     <section class="crew-panel">${crew}</section>
     <section class="block usage" tabindex="-1">
       <div class="between">
-        <h2>Token 用量</h2>
-        <button class="tiny" data-return="${key}">${glyph('back')}返回角色</button>
+        <h2>${t('トークン使用量', 'Token usage')}</h2>
+        <button class="tiny" data-return="${key}">${glyph('back')}${t('ロールに戻る', 'Back to roles')}</button>
       </div>
       <div id="role-chart"></div>
       ${hint(view.usageNote)}
@@ -113,19 +135,19 @@ export function performance(view: Snapshot, key: Persona | 'independent') {
 
     <section class="block related" tabindex="-1">
       <div class="between">
-        <h2>${name} · ${independent ? '定义缺口' : key === 'plan' ? '计划动态' : '关联任务与动态'}</h2>
-        <button class="tiny" data-return="${key}">${glyph('back')}返回角色</button>
+        <h2>${name} · ${independent ? t('不足項目', 'Missing details') : key === 'plan' ? t('計画の履歴', 'Plan activity') : t('関連タスクと履歴', 'Tasks and activity')}</h2>
+        <button class="tiny" data-return="${key}">${glyph('back')}${t('ロールに戻る', 'Back to roles')}</button>
       </div>
       ${tasks.length
         ? html`<div class="rows">${tasks.map(nodeRow)}</div>`
         : independent
-          ? hint('未发现缺少验收条件或证据要求的任务。')
+          ? hint(t('受け入れ条件や証拠の要件が欠けているタスクはありません。', 'No tasks lack acceptance criteria or evidence requirements.'))
           : key !== 'plan'
-            ? hint('暂无可核对的关联任务。')
+            ? hint(t('関連タスクはありません。', 'No related tasks yet.'))
             : ''}
       ${related.length || tasks.length || key === 'plan' ? timeline(view, related) : ''}
     </section>
-    ${projectEvents(view)} ${view.omitted ? hint('更早的 ' + view.omitted + ' 条动态未展开。') : ''}`
+    ${projectEvents(view)} ${view.omitted ? hint(t(`以前のイベント${view.omitted}件を省略しました。`, `Earlier events omitted · ${view.omitted}`)) : ''}`
 }
 
 export function quality(view: Snapshot, filter: string, verdict?: Quality) {
@@ -133,43 +155,46 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
   const { failed, pending, gaps } = issues(view.monitor)
   const missing = qa.requirements - qa.traced
   const tabs = [
-    { key: 'failed', name: '未通过', items: failed },
-    { key: 'pending', name: '待验证', items: pending },
-    { key: 'gaps', name: '缺少定义', items: gaps },
+    { key: 'failed', name: t('不合格', 'Failed'), items: failed },
+    { key: 'pending', name: t('検証待ち', 'Pending'), items: pending },
+    { key: 'gaps', name: t('定義不足', 'Incomplete'), items: gaps },
   ]
   const selected = tabs.find((t) => t.key === filter) ?? tabs.find((t) => t.items.length) ?? tabs[0]
   const total = qa.passes + qa.failures + qa.pending
-  const tests = verdict?.tests.filter(([, value]) => !value.startsWith('未知')) ?? []
-  const stages =
-    verdict?.steps.filter(([name, value]) => name !== '已实现' && !['未知', '未确认'].includes(value)) ?? []
-  return html`${heading(view, '质量与验收')} ${view.coverage ? coverage(view.coverage) : ''}
+  const tests = verdict?.knownTests ?? []
+  const stages = verdict?.knownSteps ?? []
+  return html`${heading(view, t('品質と受け入れ', 'Quality and acceptance'))} ${view.coverage ? coverage(view.coverage) : ''}
     ${view.coverageNote ? hint(view.coverageNote) : ''}
-    ${tests.length ? section('验收测试结果', facts(tests)) : ''} ${reports(view)}
+    ${tests.length ? section(t('受け入れテストの結果', 'Acceptance test results'), facts(tests)) : ''} ${reports(view)}
     ${!tests.length && !view.measurements?.runs?.some((r) => r.tests) && !view.measurements?.issue
-      ? hint('尚无本次测试报告。可导入 JUnit XML 或 Vitest JSON。')
+      ? hint(t('今回のテストレポートはありません。JUnit XML または Vitest JSON を取り込めます。', 'No test report for this run. Import JUnit XML or Vitest JSON.'))
       : ''}
-    ${stages.length ? section('验收状态', facts(stages)) : ''}
+    ${stages.length ? section(t('受け入れ状況', 'Acceptance status'), facts(stages)) : ''}
     <button class="insight quality" data-nav="gates">
-      ${glyph('gate')}<b>验收关卡</b
-      ><span class="number">${p.gates ? html`${p.passed_gates}<small> / ${p.gates}</small>` : '未设置'}</span
+      ${glyph('gate')}<b>${t('受け入れゲート', 'Acceptance gates')}</b
+      ><span class="number">${p.gates ? html`${p.passed_gates}<small> / ${p.gates}</small>` : t('未設定', 'Not set')}</span
       >${glyph('next')}
     </button>
     ${missing
       ? html`<details class="trace-report" ${filter === 'trace' ? 'open' : ''}>
           <summary>
-            ${glyph('target')}需求追踪 <b>${qa.traced} / ${qa.requirements}</b>${glyph('next')}
+            ${glyph('target')}${t('要件の追跡', 'Requirement traceability')} <b>${qa.traced} / ${qa.requirements}</b>${glyph('next')}
           </summary>
           <p>
-            ${missing}
-            项需求未同时关联任务和关卡${missing > qa.missingLinks.length
-              ? '，仅列前 ' + qa.missingLinks.length + ' 项'
-              : ''}。
+            ${t(
+              `${missing}件の要件にタスクまたはゲートの関連付けがありません。`,
+              `Requirements missing a task or gate link · ${missing}`,
+            )}
+            ${missing > qa.missingLinks.length
+              ? t(`最初の${qa.missingLinks.length}件を表示しています。`, `Showing the first ${qa.missingLinks.length}.`)
+              : ''}
           </p>
           ${qa.missingLinks.map(
             (link) =>
               html`<div class="missing-link">
                 <code>${link.id}</code
-                ><span>缺少${[!link.work && '任务', !link.gate && '关卡'].filter(Boolean).join('及')}</span>
+                ><span>${[!link.work && t('タスクなし', 'Missing task'), !link.gate && t('ゲートなし', 'Missing gate')]
+                  .filter(Boolean).join(' · ')}</span>
               </div>`,
           )}
         </details>`
@@ -177,7 +202,7 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
     ${failed.length || pending.length || gaps.length || ['failed', 'pending', 'gaps'].includes(filter)
       ? html`
           <div class="quality-queue">
-            <div class="filters issue-picker" role="group" aria-label="筛选质量问题">
+            <div class="filters issue-picker" role="group" aria-label="${t('品質の問題を絞り込む', 'Filter quality issues')}">
               ${tabs.map(
                 (t) =>
                   html`<button data-filter="${t.key}" aria-pressed="${String(selected.key === t.key)}">
@@ -185,7 +210,7 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
                   </button>`,
               )}
             </div>
-            ${selected.key === 'gaps' && gaps.length ? hint('缺少验收条件或证据要求的可执行任务。') : ''}
+            ${selected.key === 'gaps' && gaps.length ? hint(t('受け入れ条件や証拠の要件が不足している実行可能なタスクです。', 'These executable tasks lack acceptance criteria or evidence requirements.')) : ''}
             <div class="rows">
               ${selected.items.length
                 ? selected.items.map(
@@ -193,20 +218,20 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
                       ${nodeRow(n)}
                       ${selected.key === 'gaps'
                         ? html`<p class="tiny gap-note">
-                            缺少${[!n.criteria && '验收条件', !n.evidence && '证据要求']
-                              .filter(Boolean)
-                              .join('、')}
+                            ${[!n.criteria && t('受け入れ条件なし', 'Missing criteria'),
+                              !n.evidence && t('証拠の要件なし', 'Missing evidence requirements')]
+                              .filter(Boolean).join(' · ')}
                           </p>`
                         : ''}
                     `,
                   )
-                : html`<p class="empty-filter">${glyph('check')}当前没有这类项目。</p>`}
+                : html`<p class="empty-filter">${glyph('check')}${t('該当する項目はありません。', 'No matching items.')}</p>`}
             </div>
           </div>
         `
       : ''}
     ${section(
-      '审计历史',
+      t('監査履歴', 'Audit history'),
       total
         ? html`<div class="auditbar" aria-hidden="true">
               ${[qa.passes, qa.failures, qa.pending].map((n, i) =>
@@ -214,28 +239,28 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
               )}
             </div>
             <div class="legend">
-              ${['通过', '失败', '暂缓'].map(
+              ${[t('合格', 'Passed'), t('不合格', 'Failed'), t('保留', 'Deferred')].map(
                 (title, i) =>
                   html`<span><i class="s${i}"></i>${title} ${[qa.passes, qa.failures, qa.pending][i]}</span>`,
               )}
             </div>
-            <p class="mini">按判定次数统计。同一任务可多次审计。</p>`
-        : hint('这个计划还没有审计记录。'),
+            <p class="mini">${t('判定ごとの集計です。同じタスクに複数の監査が含まれる場合があります。', 'Counts each verdict. A task can be audited more than once.')}</p>`
+        : hint(t('この計画にはまだ監査記録がありません。', 'No audits recorded for this plan.')),
     )}
     ${section(
-      '独立核查',
+      t('独立検証', 'Independent review'),
       facts([
-        ['可追溯需求', qa.requirements ? qa.traced + ' / ' + qa.requirements : '未声明'],
-        ['已有验收条件', items.filter((t) => t.executable && t.criteria).length + ' / ' + p.executable],
-        ['已有证据要求', items.filter((t) => t.executable && t.evidence).length + ' / ' + p.executable],
-        ['首次审计通过的实施任务', qa.judged ? qa.firstPass + ' / ' + qa.judged : '尚无判定'],
-        ['重新打开次数', qa.reopens],
+        [t('追跡可能な要件', 'Traceable requirements'), qa.requirements ? qa.traced + ' / ' + qa.requirements : t('未定義', 'Not defined')],
+        [t('受け入れ条件あり', 'With acceptance criteria'), items.filter((t) => t.executable && t.criteria).length + ' / ' + p.executable],
+        [t('証拠の要件あり', 'With evidence requirements'), items.filter((t) => t.executable && t.evidence).length + ' / ' + p.executable],
+        [t('初回監査に合格した実装タスク', 'Implementation tasks passing first audit'), qa.judged ? qa.firstPass + ' / ' + qa.judged : t('未判定', 'No verdict')],
+        [t('再オープン回数', 'Reopens'), qa.reopens],
       ]),
     )}
-    ${hint(view.evidenceNote)} ${row('implemented', 'layers', '查看任务验收要求')}
+    ${hint(view.evidenceNote)} ${row('implemented', 'layers', t('タスクの受け入れ要件を見る', 'View task acceptance requirements'))}
     ${view.monitor.audits.length
       ? html`<details class="project-events">
-          <summary>最近审计与重开 ${glyph('next')}</summary>
+          <summary>${t('最近の監査と再オープン', 'Recent audits and reopens')} ${glyph('next')}</summary>
           ${timeline(view, view.monitor.audits)}
         </details>`
       : ''}`

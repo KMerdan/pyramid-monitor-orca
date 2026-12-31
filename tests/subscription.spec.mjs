@@ -7,7 +7,7 @@ function scoped(view, count) {
   assert.equal(view.kind, 'snapshot')
   assert.equal(view.pages.monitor.rows[0].value, String(count))
   assert.equal(view.pages.quality.rows[1].value, '0')
-  assert.deepEqual(view.pages.performance.rows.map(row => row.value), ['140（部分）', '未知'])
+  assert.deepEqual(view.pages.performance.rows.map(row => row.value), ['140（一部）', '不明'])
   assert.doesNotMatch(JSON.stringify(view), /wt_|host-|session|private|8412345|cursor|subscription|s[0-9]|\//)
 }
 
@@ -317,4 +317,26 @@ test('an unresolved or unsafe endpoint cannot trigger registration or connection
   symlinkSync(s.file, s.endpoint)
   assert.deepEqual(await read(), { kind: 'error' })
   assert.equal(s.trace.length, 0)
+})
+
+test('the worker keeps each panel language local and off the Monitor wire', async t => {
+  const s = await service(t)
+  for (const input of [{}, { language: 'fr' }, { language: 'en', extra: true }, 'en']) {
+    assert.deepEqual(await s.host.request('readPanel', input), { kind: 'error' })
+  }
+  const en = { language: 'en' }
+  const first = s.host.request('readPanel', en, 'right')
+  const english = await s.bind('wt_a', 1, 'a')
+  assert.equal((await first).pages.monitor.headline, 'Task progress')
+  const second = s.host.request('readPanel', null, 'left')
+  const japanese = await s.bind('wt_a', 2, 'b')
+  scoped(await second, 2)
+  const left = s.host.request('followPanel', { language: 'ja' }, 'left')
+  const right = s.host.request('followPanel', en, 'right')
+  s.hint(english, 'next')
+  s.snapshot(await s.take('snapshot', { worktree_id: 'wt_a' }), 3)
+  s.hint(japanese, 'next')
+  s.snapshot(await s.take('snapshot', { worktree_id: 'wt_a' }), 4)
+  assert.equal((await right).pages.quality.headline, 'Audit history')
+  assert.equal((await left).pages.quality.headline, '監査履歴')
 })

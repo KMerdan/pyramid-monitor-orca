@@ -8,18 +8,20 @@
 
 ## Four views
 
-The interface is in Simplified Chinese. These screenshots use sample data from the local preview. Select an image to enlarge it.
+The sidebar opens in Japanese by default. Select **EN** at the top to switch to English, or **日本語** to switch back. Task titles and other project text stay in their original language. Copied weekly reports use the same English Markdown format as the Monitor CLI.
+
+These screenshots show the English interface with sample data from the local preview. Select an image to enlarge it.
 
 <p align="center">
-<a href="docs/readme/monitor.png"><img src="docs/readme/monitor.png" width="24%" alt="Monitor. API-202 must finish before CHECK-203 can start."></a> <a href="docs/readme/quality.png"><img src="docs/readme/quality.png" width="24%" alt="Quality. Changed-line coverage is 88%, below the 90% threshold."></a> <a href="docs/readme/performance.png"><img src="docs/readme/performance.png" width="24%" alt="Performance. 25 of 150 measured tokens remain unattributed."></a> <a href="docs/readme/report.png"><img src="docs/readme/report.png" width="24%" alt="Weekly report. Two tasks were delivered in the selected week."></a>
+<a href="docs/readme/monitor.en.png"><img src="docs/readme/monitor.en.png" width="24%" alt="Overview. API-202 must finish before CHECK-203 can start."></a> <a href="docs/readme/quality.en.png"><img src="docs/readme/quality.en.png" width="24%" alt="Quality. Changed-line coverage is 88%, below the 90% threshold."></a> <a href="docs/readme/performance.en.png"><img src="docs/readme/performance.en.png" width="24%" alt="Performance. 25 of 150 measured tokens remain unassigned."></a> <a href="docs/readme/report.en.png"><img src="docs/readme/report.en.png" width="24%" alt="Weekly. Two tasks were delivered in the selected week."></a>
 </p>
 
 | Tab | What the example shows |
 | --- | --- |
-| 监控 · Monitor | `CHECK-203` is waiting for `API-202` to finish. |
-| 质量 · Quality | Tests covered 44 of the 50 changed lines. At 88%, coverage falls short of the 90% threshold. |
-| 效能 · Performance | Of 150 measured tokens, 125 belong to Pyramid work and 25 remain unattributed. Estimates appear separately. |
-| 周报 · Weekly report | Two tasks were delivered during the selected week. You can choose a start date and time zone. |
+| Overview | `CHECK-203` is waiting for `API-202` to finish. |
+| Quality | Tests covered 44 of the 50 changed lines. At 88%, coverage falls short of the 90% threshold. |
+| Performance | Of 150 measured tokens, 125 are linked to the current Pyramid plan and 25 remain unassigned. Estimates appear separately. |
+| Weekly | Two tasks were delivered during the selected week. You can choose a start date and time zone. |
 
 ## Try it locally
 
@@ -69,10 +71,12 @@ Open the registered worktree in Orca. Select **Pyramid Monitor** in the sidebar,
 
 | Message | What to check |
 | --- | --- |
-| 工作树尚未注册 · Unregistered | Open the registered directory and check that its parent is readable. |
-| Monitor 未连接 · Disconnected | Check the service and access permissions. The sidebar retries automatically. |
-| 历史快照 · Historical snapshot | Check the observation time and wait for a fresh reading. |
+| Unregistered worktree | Open the registered directory and check that its parent is readable. |
+| Monitor is offline | Check the service and access permissions. The sidebar retries automatically. |
+| Last known snapshot | Check the observation time and wait for a fresh reading. |
 
-Enable [session history](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history) in Monitor for usage data. Testing and acceptance stay with [Pyramid Task](https://github.com/KMerdan/pyramid-task).
+If token counts are missing, open **Usage sources** under **Performance** to check whether Monitor is receiving request or worker usage data. [Session history](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history) is optional.
+
+Testing and acceptance stay with [Pyramid Task](https://github.com/KMerdan/pyramid-task).
 
 [Panel guide](docs/panels.md) · [Local access](docs/local-connection.md) · [Development and migration](DEVELOPMENT.md) · [Native Orca testing](https://github.com/KMerdan/pyramid-monitor-orca/issues/7) · [Artwork license](plugin/NOTICE)

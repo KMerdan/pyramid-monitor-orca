@@ -1,11 +1,12 @@
+import { t } from './i18n.ts'
 import { glyph, hint, html, pathLabel, plural, row, section, time } from './markup.ts'
 import type { ReportRun, Snapshot, TestCounts } from './plan-types.ts'
 
-function tests(t: TestCounts) {
+function tests(counts: TestCounts) {
   return html`<div class="test-counts">
-    <span>通过<b>${plural(t.passed)}</b></span>
-    <span>失败<b class="${t.failed ? 'miss' : ''}">${plural(t.failed)}</b></span>
-    <span>跳过<b>${plural(t.skipped)}</b></span>
+    <span>${t('成功', 'Passed')}<b>${plural(counts.passed)}</b></span>
+    <span>${t('失敗', 'Failed')}<b class="${counts.failed ? 'miss' : ''}">${plural(counts.failed)}</b></span>
+    <span>${t('スキップ', 'Skipped')}<b>${plural(counts.skipped)}</b></span>
   </div>`
 }
 
@@ -14,19 +15,20 @@ function lineCoverage(c: NonNullable<ReportRun['coverage']>, id: string) {
   const rate = c.total ? Math.floor((10000 * c.covered) / c.total) / 100 : null
   return html`<div class="measured-lines">
     <div class="between">
-      <b>${changed ? '变更行覆盖率' : '报告行覆盖率'}</b>
-      <strong>${rate === null ? '无可统计行' : rate + '%'}</strong>
+      <b>${changed ? t('変更行カバレッジ', 'Changed-line coverage') : t('行カバレッジ', 'Line coverage')}</b>
+      <strong>${rate === null ? t('対象行なし', 'No eligible lines') : rate + '%'}</strong>
     </div>
     ${rate === null
       ? ''
-      : html`<progress aria-label="已覆盖行" max="${c.total}" value="${c.covered}"></progress>`}
+      : html`<progress aria-label="${t('実行済みの行', 'Covered lines')}" max="${c.total}" value="${c.covered}"></progress>`}
     <div class="between tiny">
-      <span>LCOV · ${c.files} 个文件 ${changed ? '· 基准 ' + c.base : ''}</span
-      ><span>${plural(c.covered)} / ${plural(c.total)} 行</span>
+      <span>LCOV · ${t(`${c.files}ファイル`, `${c.files} ${c.files === 1 ? 'file' : 'files'}`)}
+        ${changed ? t('· 基準 ', '· Base ') + c.base : ''}</span
+      ><span>${plural(c.covered)} / ${plural(c.total)}${t('行', c.total === 1 ? ' line' : ' lines')}</span>
     </div>
     ${c.uncovered?.length
       ? html`<details class="missed-${id}">
-          <summary>未覆盖行示例 · ${c.uncovered.length}${glyph('next')}</summary>
+          <summary>${t('未実行行の例', 'Uncovered lines (sample)')} · ${c.uncovered.length}${glyph('next')}</summary>
           ${c.uncovered.map((path) => pathLabel(path))}
         </details>`
       : ''}
@@ -45,15 +47,15 @@ export function reports(view: Snapshot, task?: string) {
   const show = (r: ReportRun) =>
     html`<article class="report-run">
       <div class="between tiny">
-        <time datetime="${r.at}" title="${r.at}">${time(r.at, true)}</time><span>第 ${r.attempt} 次运行</span>
+        <time datetime="${r.at}" title="${r.at}">${time(r.at, true)}</time><span>${t(`${r.attempt}回目`, `Attempt ${r.attempt}`)}</span>
       </div>
       ${!task && r.task ? row('node:' + r.task, 'box', name(r.task)) : ''}
       ${r.coverage ? lineCoverage(r.coverage, r.id) : ''}
       ${r.tests
-        ? html`<h3>${r.tests.format === 'junit' ? 'JUnit' : 'Vitest'} 测试结果</h3>
+        ? html`<h3>${r.tests.format === 'junit' ? 'JUnit' : 'Vitest'} ${t('テスト結果', 'test results')}</h3>
             ${tests(r.tests)}`
         : ''}
-      <small>${r.task ? '任务报告' : '工作树报告'} · ${r.id}</small>
+      <small>${r.task ? t('タスクのレポート', 'Task report') : t('作業ツリーのレポート', 'Worktree report')} · ${r.id}</small>
     </article>`
   const latestTests = runs.find((r) => r.tests)
   const latestCoverage = runs.find((r) => r.coverage)
@@ -69,16 +71,16 @@ export function reports(view: Snapshot, task?: string) {
     ([id, rows]) =>
       html`<details class="test-log log-${id}">
         <summary>
-          <span>${task ? '历史测试记录' : name(id)}</span><b>${rows.length} 轮</b>${glyph('next')}
+          <span>${task ? t('テスト履歴', 'Test history') : name(id)}</span><b>${t(`${rows.length}回`, `${rows.length} ${rows.length === 1 ? 'round' : 'rounds'}`)}</b>${glyph('next')}
         </summary>
-        ${!task ? row('node:' + id, 'file', '查看任务与证据') : ''}
-        <table aria-label="逐轮测试结果">
+        ${!task ? row('node:' + id, 'file', t('タスクと証拠を見る', 'View task and evidence')) : ''}
+        <table aria-label="${t('実行ごとのテスト結果', 'Test results by round')}">
           <thead>
             <tr>
-              <th>轮次</th>
-              <th>通过</th>
-              <th>失败</th>
-              <th>跳过</th>
+              <th>${t('回', 'Round')}</th>
+              <th>${t('成功', 'Passed')}</th>
+              <th>${t('失敗', 'Failed')}</th>
+              <th>${t('スキップ', 'Skipped')}</th>
             </tr>
           </thead>
           <tbody>
@@ -98,33 +100,36 @@ export function reports(view: Snapshot, task?: string) {
   const issue =
     m?.issue &&
     {
-      invalid: '报告校验失败，已忽略该文件。',
-      stale: '报告与当前计划、任务图或提交不匹配，已隐藏旧数据。',
-      size: '报告超出快照大小限制，本次未展示。',
+      invalid: t('検証に失敗したレポートを除外しました。', 'The report failed validation and was excluded.'),
+      stale: t('現在の計画、タスクグラフ、コミットのいずれかと一致しないため、レポートを非表示にしました。', 'The report is hidden because its plan, task graph or commit has changed.'),
+      size: t('レポートがスナップショットのサイズ上限を超えたため、表示できません。', 'The report exceeds the snapshot size limit and cannot be displayed.'),
     }[m.issue]
   return html`${issue ? hint(issue, 'conflict') : ''}
   ${current.length
     ? section(
-        '独立测量',
+        t('個別の計測', 'Independent results'),
         html`${current.map(show)}
-          <p class="tiny">按报告时间展示，不参与验收判定。未提交的改动可能与报告不同。</p>
+          <p class="tiny">${t('計測時点の結果です。受け入れ判定には使いません。未コミットの変更が反映されていない場合があります。', 'Results reflect the reported time and may exclude uncommitted changes. They do not count toward acceptance.')}</p>
           ${prior.length
             ? html`<details class="prior-runs">
-                <summary>其他报告 · ${prior.length}${glyph('next')}</summary>
+                <summary>${t('その他のレポート', 'Other reports')} · ${prior.length}${glyph('next')}</summary>
                 ${prior.map(show)}
               </details>`
             : ''}`,
       )
     : ''}
   ${!task && !issue && !latestCoverage && !view.coverage
-    ? hint('尚无行覆盖率数据。可导入项目或变更行的 LCOV 报告。')
+    ? hint(t('行カバレッジのデータはありません。プロジェクト全体または変更行の LCOV レポートを取り込めます。', 'No line coverage yet. Import an LCOV report for the project or changed lines.'))
     : ''}
   ${history.length
     ? section(
-        task ? '测试日志' : '历史测试 · ' + groups.size + ' 个任务 · ' + history.length + ' 轮',
-        html` <p class="tiny">按任务证据中的记录顺序展示。可能包含重跑和预期失败，各轮不累加。</p>
+        task ? t('テストログ', 'Test log') : t(
+          `テスト履歴 · ${groups.size}タスク · ${history.length}回`,
+          `Test history · ${groups.size} ${groups.size === 1 ? 'task' : 'tasks'} · ${history.length} ${history.length === 1 ? 'round' : 'rounds'}`,
+        ),
+        html` <p class="tiny">${t('タスクの証拠に記録された順に表示します。再実行や想定内の失敗を含むため、各回の結果は合算しません。', 'Shown in the order recorded in the task evidence. Rounds can include retries and expected failures, so counts stay separate.')}</p>
           <div class="log-groups">${historyRows}</div>`,
       )
     : ''}
-  ${!task && m?.partial ? hint('部分测试日志未能读取或超出显示上限。') : ''}`
+  ${!task && m?.partial ? hint(t('一部のテストログは、読み取りエラーまたは表示上限のため省略しました。', 'Some logs could not be read or exceeded the display limit.')) : ''}`
 }

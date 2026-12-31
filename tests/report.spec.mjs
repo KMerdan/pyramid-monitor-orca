@@ -14,6 +14,7 @@ import {
   windowBounds,
 } from '../dist/src/report.ts'
 import { response } from '../dist/src/protocol.ts'
+import { withLocale } from '../dist/src/i18n.ts'
 import { sampleReportReading, simulated } from '../dev/sample.ts'
 import { mount } from '../dev/host.mjs'
 import { service } from './service.mjs'
@@ -149,11 +150,21 @@ test('DST calendar boundaries, weekly report JSON semantics and Markdown match M
   const combined = presentReport(extended)
   assert.match(combined.markdown, /## Core test reports[\s\S]*Attempts 2, passed 12, failed 1, skipped 1\n\n## Independent test reports[\s\S]*Runs 1, observed attempts 3, passed 14, failed 0, skipped 0\n\n## Current status/)
   assert.doesNotMatch(combined.markdown, /99123/)
-  assert.equal(combined.activity.find((s) => s.title === '门槛关联测试').rows[1][1], '12 / 1 / 1')
-  assert.equal(combined.activity.find((s) => s.title === '独立测试 · 不计入验收').rows[1][1], '14 / 0 / 0')
+  assert.equal(combined.activity.find((s) => s.title === 'カバレッジゲートのテスト').rows[1][1], '12 / 1 / 1')
+  assert.equal(combined.activity.find((s) => s.title === '独立テスト（受け入れ判定の対象外）').rows[1][1], '14 / 0 / 0')
+  const english = withLocale('en', () => presentReport(extended, { searched: 1, found: true, earlier: 'none' }))
+  assert.equal(english.caption, 'Weekly')
+  assert.equal(english.headline, '2 tasks delivered')
+  assert.match(english.searchNotice, /after checking 1 week\./)
+  assert.equal(english.activity.find(s => s.title === 'Coverage gate tests').rows[1][1], '12 / 1 / 1')
+  assert.equal(english.activity.find(s => s.title.startsWith('Independent tests')).rows[1][1], '14 / 0 / 0')
+  assert.equal(english.status.freshness, 'Current')
+  assert.equal(english.status.rows[4][1], 'Unknown (not collected)')
+  assert.equal(english.markdown, combined.markdown)
+  assert.equal(presentReport(extended).caption, '週報')
   for (const field of ['attempts', 'passed', 'failed', 'skipped'])
     extended.metrics.set('qa.' + field, { state: 'unavailable', value: null, reason: 'not_collected' })
-  assert.ok(!presentReport(extended).activity.some((s) => s.title === 'CI 测试'))
+  assert.ok(!presentReport(extended).activity.some((s) => s.title === 'CI テスト'))
   extended.metrics.delete('measured_qa.failed')
   assert.doesNotMatch(presentReport(extended).markdown, /Independent test reports/)
 
@@ -176,6 +187,8 @@ test('DST calendar boundaries, weekly report JSON semantics and Markdown match M
   assert.equal(quiet.incomplete, true)
   assert.equal(quiet.earlierHistory, 'confirmed')
   assert.equal(quiet.status.gitHead, null)
+  assert.equal(quiet.status.freshness, '鮮度不明')
+  assert.equal(quiet.disclosures[0].hint, '40（一部）')
   const unknownEarlier = presentReport(sampleReportReading(
     { asOf: '2026-03-16T05:00:00Z', window: { start: '2026-03-09', end: '2026-03-16', time_zone: 'America/New_York' } },
     {
@@ -186,7 +199,7 @@ test('DST calendar boundaries, weekly report JSON semantics and Markdown match M
   ), { searched: 26, found: false, earlier: 'unknown', continueStart: '2025-09-08' })
   assert.equal(unknownEarlier.earlierHistory, 'unknown')
   assert.equal(unknownEarlier.continueActiveStart, '2025-09-08')
-  assert.match(unknownEarlier.searchNotice, /尚未确认/)
+  assert.match(unknownEarlier.searchNotice, /未確認/)
   const noEarlier = presentReport(sampleReportReading(
     { asOf: '2026-03-16T05:00:00Z', window: { start: '2026-03-09', end: '2026-03-16', time_zone: 'America/New_York' } },
     {
@@ -197,7 +210,7 @@ test('DST calendar boundaries, weekly report JSON semantics and Markdown match M
   ), { searched: 1, found: false, earlier: 'none' })
   assert.equal(noEarlier.earlierHistory, 'none')
   assert.equal(noEarlier.continueActiveStart, undefined)
-  assert.match(noEarlier.searchNotice, /已确认更早无已记录事件/)
+  assert.match(noEarlier.searchNotice, /それより前の記録はありません/)
   assert.match(quiet.markdown, /\*\*Empty interval\.\*\*/)
   assert.match(quiet.markdown, /\*\*Incomplete interval\.\*\*/)
   assert.match(quiet.markdown, /The cutoff precedes the end of the interval\./)
@@ -242,6 +255,7 @@ test('worker monitor.report handles active-week lookup, expired snapshots, unsup
   const out1 = await first
   assert.equal(out1.kind, 'report')
   assert.equal(out1.report.markdown, goldenNewYorkMarkdown)
+  assert.equal(out1.report.caption, '週報')
   assert.doesNotMatch(JSON.stringify(out1), /wt_a|host-a|session-|private|r1/)
 
   // 2. Active-week bounded search skips quiet weeks and stops on first active week.
@@ -281,7 +295,7 @@ test('worker monitor.report handles active-week lookup, expired snapshots, unsup
   const activeOut = await activeReq
   assert.equal(activeOut.kind, 'report')
   assert.equal(activeOut.report.start, '2026-03-02')
-  assert.match(activeOut.report.searchNotice, /共检查 3 周/)
+  assert.match(activeOut.report.searchNotice, /3週間を確認/)
 
   // 3. Active-week stops early when history.before_start is known 0.
   const emptyActive = s.host.request('readReport', {
@@ -301,7 +315,7 @@ test('worker monitor.report handles active-week lookup, expired snapshots, unsup
   const emptyOut = await emptyActive
   assert.equal(emptyOut.kind, 'report')
   assert.equal(emptyOut.report.empty, true)
-  assert.match(emptyOut.report.searchNotice, /已检查 1 周/)
+  assert.match(emptyOut.report.searchNotice, /1週間を確認/)
 
   // 4. Expired snapshot (-32003), unsupported peer (missing report capability), revoked scope (-32002).
   const expiredReq = s.host.request('readReport', {
@@ -359,6 +373,23 @@ test('worker monitor.report handles active-week lookup, expired snapshots, unsup
   assert.match(outB.report.markdown, /\| Observations \| 42 \|/)
   assert.match(outB.report.markdown, /\| Distinct tasks delivered \| 7 \|/)
 
+  // Language affects only the projection. The same request and exported Markdown
+  // are used for either language, even after a workspace switch.
+  const englishRequest = s.host.request('readReport', {
+    mode: 'window', language: 'en', timeZone: 'UTC', start: '2026-03-02', end: '2026-03-09', asOf: '2026-03-09T00:00:00Z',
+  })
+  await helloReport()
+  const englishQuery = await s.take('report')
+  assert.deepEqual(englishQuery.params, inflightB.params)
+  s.reply(englishQuery, {
+    kind: 'report', worktree_id: 'wt_b', cursor: 'rb1', as_of: '2026-03-09T00:00:00Z',
+    freshness: 'current', window: englishQuery.params.window, metrics: wireMetrics(bData),
+  })
+  const englishReply = await englishRequest
+  assert.equal(englishReply.kind, 'report')
+  assert.equal(englishReply.report.headline, '7 tasks delivered')
+  assert.equal(englishReply.report.markdown, outB.report.markdown)
+
   // 6. Malformed report where observed_ms exceeds as_of fails closed as protocol error.
   const badObserved = s.host.request('readReport', {
     mode: 'window', timeZone: 'UTC', start: '2026-03-02', end: '2026-03-09', asOf: '2026-03-09T00:00:00Z',
@@ -381,10 +412,12 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   page.on('pageerror', e => errors.push(e.message))
 
   const reportA = presentReport(sampleReportReading())
-  const reportB = presentReport(sampleReportReading(
+  const readingB = sampleReportReading(
     { asOf: '2026-03-09T05:00:00Z', window: { start: '2026-03-02', end: '2026-03-09', time_zone: 'America/New_York' } },
     { events: { state: 'known', value: 77 }, 'activity.delivered': { state: 'known', value: 9 } },
-  ))
+  )
+  const reportB = presentReport(readingB)
+  const englishB = withLocale('en', () => presentReport(readingB))
   const reportQuiet = presentReport(sampleReportReading(
     { asOf: '2026-03-16T05:00:00Z', window: { start: '2026-03-09', end: '2026-03-16', time_zone: 'America/New_York' } },
     {
@@ -449,7 +482,7 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
       }
       if (reportMode === 'quiet') return { kind: 'report', report: reportQuiet }
       if (reportMode === 'partial') return { kind: 'report', report: reportPartial }
-      return { kind: 'report', report: currentProject === 'A' ? reportA : reportB }
+      return { kind: 'report', report: currentProject === 'A' ? reportA : input.language === 'en' ? englishB : reportB }
     }
     throw new Error('Unexpected request ' + name)
   })
@@ -468,14 +501,17 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   // Open Weekly report tab via keyboard navigation and verify separation from live view.
   await page.locator('button[data-page="report"]').focus()
   await page.keyboard.press('Enter')
-  await page.getByRole('heading', { name: '交付 2 项任务' }).waitFor()
+  await page.getByRole('heading', { name: '2件のタスクを提出' }).waitFor()
   assert.equal(await page.locator('#live-view').isHidden(), true)
   assert.equal(await page.locator('#report-view').isVisible(), true)
+  await page.getByRole('group', { name: '対象週の選択' }).waitFor()
+  assert.equal(await page.getByLabel('週の開始日').getAttribute('lang'), 'ja')
+  assert.equal(await page.getByLabel('タイムゾーン').inputValue(), 'America/New_York')
   const reportText = await page.locator('#report-view').innerText()
-  assert.match(reportText, /历史周报 · 独立于实时状态/)
-  assert.match(reportText, /2026-03-02 至 2026-03-09/)
+  assert.match(reportText, /週報は現在の状態と分けて表示します/)
+  assert.match(reportText, /2026-03-02 〜 2026-03-09/)
   assert.match(reportText, /000abc012def/)
-  assert.match(reportText, /历史审计记录不能证明该 Git HEAD 已通过当前审批/)
+  assert.match(reportText, /過去の監査記録だけでは、この Git HEAD の承認を確認できません/)
 
   // Verify narrow widths (280, 320, 420) and both light/dark themes.
   for (const [width, theme] of [[280, 'dark'], [320, 'light'], [420, 'dark']]) {
@@ -494,19 +530,19 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   // Fast week switch within the same project rejects the delayed earlier week response.
   reportMode = 'slowWeek'
   await page.locator('[data-action="prev-week"]').click()
-  await page.getByRole('heading', { name: '正在加载历史周报…' }).waitFor()
+  await page.getByRole('heading', { name: '週報を読み込んでいます…' }).waitFor()
   assert.ok(resolveSlowWeek)
   reportMode = 'quiet'
   await page.locator('[data-action="next-week"]').click()
-  await page.getByRole('heading', { name: '本周无历史记录' }).waitFor()
+  await page.getByRole('heading', { name: 'この週の記録はありません' }).waitFor()
   resolveSlowWeek({ kind: 'report', report: reportA })
   await new Promise(r => setTimeout(r, 40))
-  assert.equal(await page.locator('#report-view h1').textContent(), '本周无历史记录')
+  assert.equal(await page.locator('#report-view h1').textContent(), 'この週の記録はありません')
 
   // Delay an old request on A, switch project to B, resolve A's stale response, then copy B's report.
   reportMode = 'delayA'
   await page.locator('[data-action="prev-week"]').click()
-  await page.getByRole('heading', { name: '正在加载历史周报…' }).waitFor()
+  await page.getByRole('heading', { name: '週報を読み込んでいます…' }).waitFor()
   assert.ok(resolveDelayedA)
 
   currentProject = 'B'
@@ -514,16 +550,16 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   await page.evaluate(() => window.changeWorkspace({ context: { workspaceId: 'ws-b', branch: 'main' } }))
   await page.locator('#project').getByText('PLAN-B', { exact: true }).waitFor()
   await page.locator('button[data-page="report"]').click()
-  await page.getByRole('heading', { name: '交付 9 项任务' }).waitFor()
+  await page.getByRole('heading', { name: '9件のタスクを提出' }).waitFor()
 
   // Inject the stale response from project A; UI must stay on project B.
   resolveDelayedA({ kind: 'report', report: reportA })
   await new Promise(r => setTimeout(r, 40))
-  assert.equal(await page.locator('#report-view h1').textContent(), '交付 9 项任务')
+  assert.equal(await page.locator('#report-view h1').textContent(), '9件のタスクを提出')
 
   // User-initiated clipboard copy copies ONLY project B's sanitized Markdown.
   await page.locator('[data-action="copy-markdown"]').click()
-  await page.locator('.report-copy-status').getByText('已复制已脱敏 Markdown', { exact: false }).waitFor()
+  await page.locator('.report-copy-status').getByText('匿名化済み Markdown をコピーしました', { exact: false }).waitFor()
   const copied = await page.evaluate(() => window.__copied)
   assert.equal(copied.length, 1)
   assert.equal(copied[0], reportB.markdown)
@@ -536,6 +572,7 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   const textarea = page.locator('#report-markdown')
   await textarea.waitFor()
   assert.equal(await textarea.inputValue(), reportB.markdown)
+  assert.equal(await textarea.getAttribute('lang'), 'en')
   assert.equal(await textarea.evaluate(el => el.readOnly && el === document.activeElement), true)
   assert.equal(await textarea.evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length), true)
   await checkAccessibility('report-fallback-420-dark', 420)
@@ -543,24 +580,48 @@ test('browser weekly report: stale-response rejection, clipboard copy, manual fa
   // Switching week or zone clears the manual-copy fallback and previous copy status.
   reportMode = 'quiet'
   await page.locator('[data-action="next-week"]').click()
-  await page.getByRole('heading', { name: '本周无历史记录' }).waitFor()
+  await page.getByRole('heading', { name: 'この週の記録はありません' }).waitFor()
   assert.equal(await page.locator('#report-markdown').count(), 0)
   assert.equal(await page.locator('.report-copy-status').count(), 0)
-  assert.match(await page.locator('#report-view').innerText(), /已确认区间之前存在历史数据/)
+  assert.match(await page.locator('#report-view').innerText(), /この期間より前の記録があります/)
   await page.locator('[data-action="continue-active"]').click()
   assert.equal(reportCalls.at(-1).input.mode, 'active')
   assert.equal(reportCalls.at(-1).input.start, '2025-09-08')
 
   reportMode = 'partial'
   await page.locator('[data-action="prev-week"]').click()
-  await page.getByText('历史周报 · 部分数据').waitFor()
-  assert.match(await page.locator('#report-view').innerText(), /截止时刻早于区间结束/)
+  await page.getByText('週報 · 一部のデータのみ').waitFor()
+  assert.match(await page.locator('#report-view').innerText(), /集計時点で対象期間が終了していません/)
 
   reportMode = 'expired'
   await page.locator('[data-action="active-week"]').click()
-  await page.getByRole('heading', { name: '快照已过期' }).waitFor()
+  await page.getByRole('heading', { name: 'スナップショットの有効期限が切れました' }).waitFor()
   await page.locator('[data-action="retry-report"]').click()
-  await page.getByRole('heading', { name: '交付 9 项任务' }).waitFor()
+  await page.getByRole('heading', { name: '9件のタスクを提出' }).waitFor()
+
+  // Change the language in place. The selected week stays put and error
+  // messages are evaluated again in the new language.
+  await page.locator('[data-language]').click()
+  await page.getByRole('heading', { name: '9 tasks delivered' }).waitFor()
+  await page.getByRole('group', { name: 'Choose a week' }).waitFor()
+  assert.equal(reportCalls.at(-1).input.language, 'en')
+  assert.equal(await page.getByLabel('Week start').inputValue(), '2026-03-02')
+  assert.equal(await page.getByLabel('Week start').getAttribute('lang'), 'en')
+  assert.equal(await page.getByLabel('Time zone').inputValue(), 'America/New_York')
+  const englishText = await page.locator('#report-view').innerText()
+  assert.match(englishText, /Status at the cutoff/)
+  assert.match(englishText, /2026-03-02 to 2026-03-09 \(exclusive\)/)
+  assert.match(englishText, /Usage by stage and role/)
+  assert.doesNotMatch(englishText, /[ぁ-んァ-ヶ一-龯]/)
+  await page.setViewportSize({ width: 280, height: 760 })
+  await checkAccessibility('report-280-dark-en', 280)
+  reportMode = 'expired'
+  await page.getByRole('button', { name: 'Last active week' }).click()
+  await page.getByRole('heading', { name: 'Snapshot expired' }).waitFor()
+  await page.getByRole('button', { name: 'Reload', exact: true }).click()
+  await page.getByRole('heading', { name: '9 tasks delivered' }).waitFor()
+  await page.locator('[data-language]').click()
+  await page.getByRole('heading', { name: '9件のタスクを提出' }).waitFor()
 
   // Switching back to Monitor restores live readout and removes report controls from DOM.
   await page.locator('button[data-page="monitor"]').click()

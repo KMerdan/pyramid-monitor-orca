@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import type { Activity, Monitor, Snapshot } from './plan-types.ts'
 
 // Observed wall time, never model time. Discard interrupted attempts and do
@@ -34,10 +35,11 @@ export function workTime(events: Activity[], implementation: Set<string>) {
 }
 
 export function duration(ms: number) {
-  if (ms < 60_000) return '< 1 分钟'
-  if (ms < 3_600_000) return Math.floor(ms / 60_000) + ' 分钟'
-  if (ms < 86_400_000) return Number((ms / 3_600_000).toFixed(1)) + ' 小时'
-  return Number((ms / 86_400_000).toFixed(1)) + ' 天'
+  if (ms < 60_000) return t('1分未満', '< 1 min')
+  if (ms < 3_600_000) return Math.floor(ms / 60_000) + t('分', ' min')
+  if (ms < 86_400_000) return Number((ms / 3_600_000).toFixed(1)) + t('時間', ' hr')
+  const days = Number((ms / 86_400_000).toFixed(1))
+  return days + t('日', days === 1 ? ' day' : ' days')
 }
 
 export function issues({ items, qa }: Monitor) {
@@ -57,63 +59,63 @@ export function qualitySignal(view: Snapshot, qualityHighlighted = false) {
   const trace = qa.requirements - qa.traced
   if (failed.length && !qualityHighlighted)
     return {
-      label: '验证未通过',
+      label: t('検証失敗', 'Failed checks'),
       value: failed.length,
-      unit: '项',
-      note: '查看待修复任务',
+      unit: t('件', ''),
+      note: t('要修正のタスクを確認', 'See tasks to fix'),
       tone: 'risk',
       route: 'quality:failed',
     }
   if (gaps.length)
     return {
-      label: '验收定义',
+      label: t('受け入れ要件', 'Acceptance gaps'),
       value: gaps.length,
-      unit: '项',
-      note: '缺少条件或证据',
+      unit: t('件', ''),
+      note: t('条件または証拠が不足', 'Missing criteria or evidence'),
       tone: 'attention',
       route: 'quality:gaps',
     }
   if (trace)
     return {
-      label: '需求追踪',
+      label: t('要件の追跡', 'Requirements'),
       value: qa.traced,
       denominator: qa.requirements,
-      note: trace + ' 项关联不全',
+      note: t(`関連付け不足 ${trace}件`, `Missing links for ${trace}`),
       tone: 'attention',
       route: 'quality:trace',
     }
   if (pending.length && (!qualityHighlighted || failed.length))
     return {
-      label: '待验证',
+      label: t('検証待ち', 'Awaiting checks'),
       value: pending.length,
-      unit: '项',
-      note: '已实现，待验收',
+      unit: t('件', ''),
+      note: t('実装済み、受け入れ待ち', 'Ready for acceptance'),
       tone: 'neutral',
       route: 'quality:pending',
     }
   if (qa.judged)
     return {
-      label: '首次审计通过',
+      label: t('初回監査に合格', 'First-pass audits'),
       value: qa.firstPass,
       denominator: qa.judged,
-      note: '按实施任务统计',
+      note: t('実装タスクが対象', 'Implementation tasks'),
       tone: qa.firstPass < qa.judged ? 'attention' : 'neutral',
       route: 'quality',
     }
   if (qa.requirements)
     return {
-      label: '需求追踪',
+      label: t('要件の追跡', 'Requirements'),
       value: qa.traced,
       denominator: qa.requirements,
-      note: '已关联任务和关卡',
+      note: t('タスクとゲートに関連付け済み', 'Linked to tasks and gates'),
       tone: 'neutral',
       route: 'quality',
     }
   return {
-    label: '验收关卡',
+    label: t('受け入れゲート', 'Acceptance gates'),
     value: p.gates ? p.passed_gates : '—',
     denominator: p.gates,
-    note: p.gates ? '通过关卡数' : '本计划未设置',
+    note: p.gates ? t('通過したゲート', 'Gates passed') : t('ゲートの設定なし', 'No gates configured'),
     tone: 'neutral',
     route: 'quality',
   }

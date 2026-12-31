@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "build": "npm run typecheck && node dev/build.mjs",
     "test": "npm run build && node --experimental-strip-types --test tests/*.spec.mjs",
+    "screenshots": "npm run build && node dev/screenshots.mjs",
     "preview": "npm run build && node dev/preview.mjs",
     "test:orca": "npm run build && orca plugin types . && tsc -p tsconfig.orca.json && orca plugin validate dist && orca plugin inspect dist && orca plugin test . && orca plugin check dist"
   },
