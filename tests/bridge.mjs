@@ -34,9 +34,12 @@ export function bridge(readContext, list = () => ({ workspaces: [], truncated: f
   return {
     calls, start, listeners, handlers, deactivate,
     change(context) { for (const listener of listeners) listener({ context }) },
-    request(name, input, id = 'left', signal = new AbortController().signal) {
+    async request(name, input, id = 'left', signal = new AbortController().signal) {
       const panel = { id, contributionId: 'plan', surface: 'panel' }
-      return handlers.get(name)(input, { panel, signal })
+      const reply = await handlers.get(name)(input, { panel, signal })
+      // Check the reply before any browser or test transport can drop fields.
+      assert.deepEqual(reply, JSON.parse(JSON.stringify(reply)), 'Panel replies must contain only JSON values')
+      return reply
     },
   }
 }

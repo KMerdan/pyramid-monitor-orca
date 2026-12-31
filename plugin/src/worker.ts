@@ -9,6 +9,13 @@ import { fields } from './wire.ts'
 
 const restart = { kind: 'restart' } as const
 
+// Orca accepts JSON values. Optional display fields can be undefined in
+// TypeScript, so omit them at the worker boundary, after projecting the
+// reading. Never send the raw Monitor response to the panel.
+function panelJSON<T extends PanelReply | ReportReply>(reply: T): T {
+  return JSON.parse(JSON.stringify(reply))
+}
+
 // The requesting frame holds a cancellable long poll. A bounded lease covers
 // the short gap between replies and the next request (including retry delays).
 class Watch {
@@ -99,7 +106,7 @@ export default function activate(api: OrcaWorkerApi) {
     if (update === undefined) return { kind: 'steady' }
     if (typeof update === 'string') return { kind: update }
     watch.cursor = update.cursor
-    return present(update, matchingBranch(watch.binding, update.insights?.branch))
+    return panelJSON(present(update, matchingBranch(watch.binding, update.insights?.branch)))
   }
 
   async function handle(fresh: boolean, input: unknown, { panel, signal }: PanelRequestContext): Promise<PanelReply> {
@@ -189,7 +196,7 @@ export default function activate(api: OrcaWorkerApi) {
       if (typeof current === 'string') return { kind: current }
       if (!sameBinding(current, binding)) return restart
       try {
-        return { kind: 'report', report: presentReport(outcome.reading, outcome.search) }
+        return panelJSON({ kind: 'report', report: presentReport(outcome.reading, outcome.search) })
       } catch {
         return { kind: 'protocol' }
       }
