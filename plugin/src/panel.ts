@@ -1,4 +1,4 @@
-import { clearPlan, showPlan, reportChanged } from './plan-panel.ts'
+import { clearPlan, showPlan, reportChanged, selectCompactPage } from './plan-panel.ts'
 import { showQuality } from './quality-panel.ts'
 import { createReportPanel } from './report-panel.ts'
 import { chart } from './chart.ts'
@@ -88,7 +88,7 @@ async function loadReport(request: ReportRequest) {
 }
 
 function clear(reason: keyof typeof messages) {
-  clearPlan()
+  page = clearPlan(reason === 'resync') ?? page
   snapshot = undefined
   updateChart = undefined
   set('omission', '')
@@ -173,7 +173,7 @@ function render(data: Snapshot) {
       },
     )
   }
-  clearPlan()
+  page = clearPlan(data.freshness === '历史快照' || data.freshness === '时效未知') ?? page
   element('omission').hidden = !data.omission
   set('omission', data.omission ?? '')
   element('empty').hidden = true
@@ -315,6 +315,7 @@ for (const button of buttons) {
     const next = button.dataset.page as Page
     if (next !== 'report') cancelReport(false)
     page = next
+    selectCompactPage(next)
     render(snapshot)
   })
 }

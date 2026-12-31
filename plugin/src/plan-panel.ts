@@ -5,14 +5,15 @@ import { workflow, next } from './workflow.ts'
 import { html, svg, glyph, time, hint } from './markup.ts'
 import { chart } from './chart.ts'
 import type { Persona, Snapshot } from './plan-types.ts'
-import type { Snapshot as Dashboard, WeeklyReport } from './view.ts'
+import type { Page, Snapshot as Dashboard, WeeklyReport } from './view.ts'
 
 const main = document.getElementById('plan')!
 const compact = document.getElementById('compact')!
 const announce = document.getElementById('announce')!
 let dashboard: Dashboard | undefined
 let answer: Snapshot | undefined
-let selected: Persona | 'independent' = 'plan'
+type Role = Persona | 'independent'
+let selected: Role = 'plan'
 let refresh: () => void
 let showReport: (target: HTMLElement | null) => void
 let report: WeeklyReport | undefined
@@ -228,8 +229,23 @@ function render(focus?: string, expanded = expandedDetails()) {
   }
 }
 
-export function clearPlan() {
+// Only keep navigation while the service replaces a stale snapshot. No
+// definitions, measurements, chart or report content survives the gap.
+let interrupted: { id: string; revision: number; screens: Screen[]; role: Role } | undefined
+
+export function selectCompactPage(page: Page) {
+  if (interrupted) interrupted.screens = [{ route: page, filter: '' }]
+}
+
+export function clearPlan(resync = false): Page | undefined {
+  if (!resync) interrupted = undefined
   if (!answer) return
+  if (resync) {
+    current().focus = selector(document.activeElement)
+    current().scroll = window.scrollY
+    current().expanded = expandedDetails()
+    interrupted = { id: answer.planId, revision: answer.revision, screens: history, role: selected }
+  }
   pending?.abort()
   showReport(null)
   report = undefined
@@ -246,13 +262,20 @@ export function clearPlan() {
   canvas.replaceChildren()
   updateChart = undefined
   window.scrollTo(0, 0)
+  return interrupted?.screens[0].route as Page | undefined
 }
 
 export function showPlan(data: Dashboard, refreshPanel: () => void, mountReport: typeof showReport) {
   if (!data.plan) return
   if (answer && (answer.planId !== data.plan.planId || answer.revision !== data.plan.revision)) clearPlan()
-  const active = selector(document.activeElement)
-  const scroll = answer ? window.scrollY : 0
+  const resume = interrupted?.id === data.plan.planId && interrupted?.revision === data.plan.revision
+  if (interrupted && resume) {
+    history = interrupted.screens
+    selected = interrupted.role
+  }
+  interrupted = undefined
+  const active = resume ? current().focus : selector(document.activeElement)
+  const scroll = answer ? window.scrollY : (current().scroll ?? 0)
   answer = data.plan
   dashboard = data
   refresh = refreshPanel
@@ -268,7 +291,9 @@ export function showPlan(data: Dashboard, refreshPanel: () => void, mountReport:
   )
     history = [home()]
   if (updateChart && data.pages.performance.performance) updateChart(data.pages.performance.performance)
-  render(active)
+  render(active, resume ? current().expanded : undefined)
+  if (resume && updateChart && selected !== 'independent' && data.pages.performance.performance)
+    updateChart(data.pages.performance.performance, selected)
   window.scrollTo(0, scroll)
   void inspectSelection()
   announce.textContent = '已读取 ' + answer.project + '，图版本 ' + answer.graph

@@ -221,3 +221,62 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(errors, [])
 })
+
+test('resync keeps only navigation for the same plan and clears it on a workspace change', async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  page.setDefaultTimeout(3500)
+  const full = present(parse(wire))
+  const stale = present(parse({ ...wire, freshness: 'stale', insights: undefined, plan: undefined }))
+  let next
+  const reset = () => {
+    next = Promise.withResolvers()
+  }
+  reset()
+  const send = async (value) => {
+    const resolve = await next.promise
+    reset()
+    resolve(value)
+  }
+  await mount(page, async (method, input, signal) => {
+    if (method === 'readPanel') return full
+    if (method === 'inspectPlan') return null
+    return new Promise((resolve) => {
+      next.resolve(resolve)
+      signal.addEventListener('abort', () => resolve({ kind: 'restart' }))
+    })
+  })
+  const loc = (s) => page.locator(s)
+  await loc('#plan [data-page=performance]').click()
+  await loc('[data-persona=execute]').click()
+  await send(stale)
+  await loc('#compact [data-page=performance][aria-current=page]').waitFor()
+  assert.equal(await loc('#plan').textContent(), '')
+  await send(stale)
+  await send(full)
+  await loc('[data-persona=execute][aria-pressed=true]').waitFor()
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  await loc('#plan [data-page=monitor]').click()
+  await loc('.stat[data-level=implemented]').click()
+  await loc('[data-filter=ok]').click()
+  await loc('.metric .rows button').first().click()
+  await loc('.content').getByText('Required result', { exact: false }).first().waitFor()
+  await send({ kind: 'resync' })
+  await loc('#empty').waitFor()
+  assert.doesNotMatch(await loc('body').textContent(), /Required result|Saved run/)
+  await send(full)
+  await loc('.content').getByText('Required result', { exact: false }).first().waitFor()
+  await page.keyboard.press('Escape')
+  await loc('[data-filter=ok][aria-pressed=true]').waitFor()
+  await send(stale)
+  await loc('#compact [data-page=quality]').click()
+  await send(full)
+  await loc('#plan [data-page=quality][aria-current=page]').waitFor()
+  await send(stale)
+  await loc('#compact [data-page=quality][aria-current=page]').waitFor()
+  await page.evaluate(() => window.changeWorkspace({ context: { workspaceId: 'other' } }))
+  await loc('#plan [data-page=monitor][aria-current=page]').waitFor()
+  await loc('#plan [data-page=performance]').click()
+  assert.equal(await loc('[data-persona=plan]').getAttribute('aria-pressed'), 'true')
+})
