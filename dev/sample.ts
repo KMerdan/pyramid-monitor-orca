@@ -1,3 +1,4 @@
+import { withLocale } from '../plugin/src/i18n.ts'
 import { present } from '../plugin/src/presentation.ts'
 import { presentReport, REPORT_METRIC_KEYS } from '../plugin/src/report.ts'
 import type { Reading, Metric, ReportReading } from '../plugin/src/protocol.ts'
@@ -136,3 +137,10 @@ export function sampleReportReading(overrides: Partial<ReportReading> = {}, metr
 
 export const simulated = present(observed(), 'feature/refunds')
 export const simulatedReport = { kind: 'report' as const, report: presentReport(sampleReportReading()) }
+
+export function previewReply(name: string, input: { language?: string } | null) {
+  return withLocale(input?.language === 'en' ? 'en' : 'ja', () =>
+    name === 'readReport'
+      ? { kind: 'report' as const, report: presentReport(sampleReportReading()) }
+      : present(observed(), 'feature/refunds'))
+}

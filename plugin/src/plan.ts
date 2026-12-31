@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import { check, fields, key } from './wire.ts'
 import { workerUsage, number } from './outcome.ts'
 import { workTime } from './indicators.ts'
@@ -214,29 +215,42 @@ function usageStatus({ metrics: m }: Reading) {
   const pieces: string[] = []
   const worker = workerUsage(m)
   if (worker) {
-    pieces.push(`本计划 Codex 执行共观测到 ${worker.turns} 轮，实测 ${number(m, 'worker.total_tokens')} Token。`)
-    pieces.push(`输入 ${worker.input.toLocaleString('en-US')}（含缓存 ${worker.cached.toLocaleString('en-US')}），输出 ${worker.output.toLocaleString('en-US')}（含推理 ${worker.reasoning.toLocaleString('en-US')}）。`)
-    if (measured?.value != null) pieces.push('与请求计数可能重叠，分开显示。')
+    const total = number(m, 'worker.total_tokens')
+    const [input, cache, output, reasoning] = [worker.input, worker.cached, worker.output, worker.reasoning]
+      .map(value => value.toLocaleString('en-US'))
+    pieces.push(t(
+      `この計画の Codex 実行 ${worker.turns} ターンで ${total} トークンを計測しました。`,
+      `Measured ${total} tokens across ${worker.turns} Codex worker turns in this plan.`,
+    ))
+    pieces.push(t(
+      `入力 ${input}（キャッシュ ${cache} を含む）、出力 ${output}（推論 ${reasoning} を含む）。`,
+      `Input ${input} (including ${cache} cached), output ${output} (including ${reasoning} reasoning).`,
+    ))
+    if (measured?.value != null) pieces.push(t('リクエストの集計と重複する可能性があるため、別に表示します。', 'These counts may overlap with request totals and are shown separately.'))
   } else if (m.get('meter.worker')?.value === 1) {
-    pieces.push('尚未收到本计划的 Codex 执行用量。')
+    pieces.push(t('この計画の Codex 実行からは、まだ使用量が届いていません。', 'No usage has arrived from Codex workers in this plan.'))
   }
   if (measured?.value != null) {
-    pieces.push('仅统计已观测的请求' + (requests != null ? '（' + requests + ' 次）' : '') + '。')
-    if (m.get('unassigned_tokens')?.value) pieces.push('无法匹配本计划的用量保留在未归因。')
+    pieces.push(requests != null
+      ? t(`観測した ${requests} 件のリクエストを集計しました。`, `Observed requests counted: ${requests}.`)
+      : t('観測したリクエストのみを集計します。', 'Only observed requests are counted.'))
+    if (m.get('unassigned_tokens')?.value) pieces.push(t('この計画に結び付かない使用量は未分類です。', 'Usage without a match to this plan stays unassigned.'))
   } else if (hook || history) {
-    pieces.push('当前工作树尚无可核对的请求计数。')
+    pieces.push(t('この作業ツリーのリクエスト数はまだ確認できません。', 'No verifiable request counts for this worktree yet.'))
   } else if (!worker) {
-    pieces.push('尚未启用请求计数或历史用量。')
+    pieces.push(t('リクエスト計測と使用履歴は無効です。', 'Request counting and usage history are off.'))
   }
   if (hook) {
-    pieces.push('已接入 Codex 计数目录。')
+    pieces.push(t('Codex の計測データに接続しました。', 'Connected to the Codex counter directory.'))
     if (!history && measured?.value == null)
-      pieces.push('请在 Codex /hooks 核对 Pyramid Monitor 的信任状态，再等待此工作树的新请求。')
+      pieces.push(t('Codex の /hooks で Pyramid Monitor の信頼設定を確認し、この作業ツリーでの次のリクエストをお待ちください。', 'Check trust for Pyramid Monitor in Codex /hooks, then wait for the next request in this worktree.'))
   }
-  if (receipts) pieces.push(n != null ? '已读取 ' + n + ' 份计划回执。' : '计划回执已启用。')
+  if (receipts) pieces.push(n != null
+    ? t(`計画の実行記録を ${n} 件読み込みました。`, `Loaded ${n} plan receipts.`)
+    : t('計画の実行記録は有効です。', 'Plan receipts are enabled.'))
   if (measured?.state === 'partial' || m.get('meter.incomplete')?.value === 1)
-    pieces.push('部分用量未能核对。')
-  return pieces.join('')
+    pieces.push(t('一部の使用量を確認できませんでした。', 'Some usage could not be verified.'))
+  return pieces.join(t('', ' '))
 }
 
 export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot {
@@ -320,17 +334,13 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
   const proofs = items.filter((n) => n.proof)
   const proof = (state: string) => proofs.filter((n) => n.proof === state).length
   const evidenceNote = proofs.length
-    ? '快照列出 ' +
-      proofs.length +
-      ' 项证据，当前有效 ' +
-      proof('current') +
-      ' 项，缺失 ' +
-      proof('missing') +
-      ' 项，过期 ' +
-      proof('stale') +
-      ' 项。' +
-      (plan.moreProofs ? '另有 ' + plan.moreProofs + ' 项未展开，无法计算完整率。' : '')
-    : '本次快照未提供逐项证据状态。'
+    ? t(
+        `証拠 ${proofs.length} 件のうち、有効 ${proof('current')} 件、不足 ${proof('missing')} 件、期限切れ ${proof('stale')} 件。`,
+        `Evidence records ${proofs.length} · Current ${proof('current')} · Missing ${proof('missing')} · Stale ${proof('stale')}.`,
+      ) + (plan.moreProofs
+        ? t(`ほかに ${plan.moreProofs} 件が省略されているため、充足率は計算できません。`, ` Completeness is unknown because ${plan.moreProofs} records were omitted.`)
+        : '')
+    : t('個別の証拠の状態は提供されていません。', 'No per-item evidence status is available.')
   const minimum = count('threshold_bp')
   const coverage: Coverage | undefined =
     facts.scope && minimum != null && plan.coverage === 'required'
@@ -387,12 +397,12 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
       .filter((n) => n.execution === 'paused')
       .map((n) => ({
         node: n.id,
-        owner: '未提供',
+        owner: t('情報なし', 'Not provided'),
         detail: n.pause && {
           title: n.title,
           mode: n.pause.mode,
           deadline: n.pause.deadline ?? null,
-          step: '当前快照未提供正式交接步骤。',
+          step: t('正式な引き継ぎ手順は提供されていません。', 'No formal handoff steps in this snapshot.'),
         },
       })),
     definitions: plan.nodes.map((n) => ({
@@ -412,6 +422,7 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
       workTime: workTime(events, tasks),
     },
     coverage,
+    moreProofs: plan.moreProofs,
     evidenceNote,
     measurements: plan.measurements,
     usageNote: usageStatus(data),
@@ -422,18 +433,18 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
       )?.attempts,
     usage:
       measured != null
-        ? (worker ? '本体 · ' : '') + (reading?.state === 'partial' ? '部分 · ' : '') + measured.toLocaleString('en-US')
+        ? (worker ? t('本体 · ', 'Core · ') : '') + (reading?.state === 'partial' ? t('一部 · ', 'Partial · ') : '') + measured.toLocaleString('en-US')
         : estimate != null
           ? '≈ ' + estimate.toLocaleString('en-US')
           : undefined,
     coverageNote:
       plan.coverage === 'off'
-        ? '计划已关闭行覆盖率门槛。'
+        ? t('計画の行カバレッジ基準は無効です。', 'The plan disables the line coverage gate.')
         : plan.coverage === 'unspecified'
-          ? '计划未声明行覆盖率门槛。'
+          ? t('計画に行カバレッジの基準がありません。', 'No line coverage gate is defined for this plan.')
           : coverage
             ? ''
-            : '当前快照未提供覆盖率范围。',
+            : t('カバレッジの対象範囲は不明です。', 'The scope of coverage is unknown.'),
   }
 }
 

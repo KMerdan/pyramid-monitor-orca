@@ -1,3 +1,4 @@
+import { locale, t } from './i18n.ts'
 import type { Details } from './insights.ts'
 import type { Metric, Reading } from './protocol.ts'
 import type { Disclosure, DisplayRow, View } from './view.ts'
@@ -21,95 +22,138 @@ export function workerUsage(m: Metrics) {
 
 export function number(m: Metrics, key: string) {
   const v = m.get(key)
-  return v?.value == null ? '未知' : v.value.toLocaleString('en-US') + (v.state === 'partial' ? '（部分）' : '')
+  return v?.value == null ? t('不明', 'Unknown')
+    : v.value.toLocaleString(locale()) + (v.state === 'partial' ? t('（一部）', ' (partial)') : '')
 }
+
 export function ratio(m: Metrics, label: string, done: string, total: string, rate?: string): DisplayRow {
   const denom = m.get(total)?.value
   const n = m.get(done)?.value
   const bp = rate ? m.get(rate)?.value : undefined
-  return { label, value: n == null ? '未知' : denom == null ? number(m, done) : number(m, done) + ' / ' + number(m, total),
+  return { label, value: n == null || denom == null ? number(m, done) : number(m, done) + ' / ' + number(m, total),
     percent: n != null && denom && n <= denom ? (bp == null ? 100 * n / denom : bp / 100) : undefined }
 }
-const events: Record<string, string> = {
-  'plan.created': '建立计划', 'plan.replanned': '重新规划', 'plan.restored': '恢复计划',
-  'plan.completed': '完成计划', 'plan.archived': '归档', 'task.implemented': '提交实现',
-  'task.taken': '开始执行', 'task.paused': '暂停', 'task.resumed': '恢复执行', 'task.reopened': '重新打开',
-  'task.blocked': '出现阻塞', 'audit.pending': '审计待定', 'audit.pass': '审计通过', 'audit.fail': '审计失败',
+
+function utc(at: string, year = false) {
+  return new Date(at).toLocaleString(locale(), {
+    timeZone: 'UTC', year: year ? 'numeric' : undefined, month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  })
 }
-const actions = {
-  batch: ['并行就绪', '可并行执行', '执行'], serial: ['下一步', '按顺序执行', '执行'],
-  working: ['正在执行', '等待任务返回', '执行'], resolve: ['需要处理', '解除任务阻塞', '执行'],
-  paused: ['已暂停', '先核实交接条件', '执行'], resume: ['来源已确认', '查看恢复建议', '执行'], review: ['可复核', '检查提交证据', '复核'],
-  close: ['收尾', '确认交付条件', '验收'], complete: ['已完成', '计划已完成', '完成'],
-  archived: ['已归档', '查看归档记录', '归档'], waiting: ['等待就绪', '检查前置条件', '等待'],
-} as const
-const blockers = {
-  conflict: '写入范围冲突，请按推荐批次分开执行。',
-  prerequisite: '前置任务尚未满足，先核对依赖。',
-  capacity: '并发名额已满，等待工作线程释放。',
-  blocked: '请在开发会话中核对该任务的阻塞原因。',
-  unknown: '阻塞原因尚未确认。',
-}
-const source = { current: '已核对', stale: '来源已变化', unknown: '尚未核对' }
-const savedNext = { resume: '继续执行', verify: '核对证据', resolve: '处理阻塞', review: '复核' }
-const owners = { planner: '规划者', executor: '执行者', tester: '测试者', advisor: '顾问', auditor: '审计者' }
+
 function history(d: Details, missing: number): Disclosure {
+  const events = {
+    'plan.created': t('計画を作成', 'Plan created'), 'plan.replanned': t('再計画', 'Plan revised'),
+    'plan.restored': t('計画を復元', 'Plan restored'), 'plan.completed': t('計画が完了', 'Plan completed'),
+    'plan.archived': t('計画をアーカイブ', 'Plan archived'), 'task.implemented': t('実装を提出', 'Implementation submitted'),
+    'task.taken': t('作業開始', 'Task started'), 'task.paused': t('一時停止', 'Task paused'),
+    'task.resumed': t('作業再開', 'Task resumed'), 'task.reopened': t('再オープン', 'Task reopened'),
+    'task.blocked': t('ブロック発生', 'Task blocked'), 'audit.pending': t('監査待ち', 'Audit pending'),
+    'audit.pass': t('監査合格', 'Audit passed'), 'audit.fail': t('監査不合格', 'Audit failed'),
+  }
   const lines: [string, string][] = (d.events ?? []).map(e =>
-    [e.at.slice(5, 10) + ' ' + e.at.slice(11, 16), [events[e.kind], e.task].filter(Boolean).join(' · ')])
-  return { key: 'history', title: missing ? '最近可见事件' : '最近事件', hint: lines.length ? lines.length + ' 条 · UTC' : '无记录',
-    lines: lines.length ? lines : [['事件', '没有可显示的记录']] }
+    [utc(e.at), [events[e.kind], e.task].filter(Boolean).join(' · ')])
+  return {
+    key: 'history', title: missing ? t('表示可能な最近のイベント', 'Recent visible events') : t('最近のイベント', 'Recent events'),
+    hint: lines.length ? lines.length + t('件 · UTC', lines.length === 1 ? ' event · UTC' : ' events · UTC') : t('記録なし', 'No records'),
+    lines: lines.length ? lines : [[t('イベント', 'Events'), t('表示できる記録はありません', 'No records to show')]],
+  }
 }
 
 export function outcome({ insights: d, metrics: m, freshness }: Reading): View | undefined {
   if (!d?.plan || freshness !== 'current') return
   const action = d.action ?? 'waiting'
-  const [caption, headline, current] = actions[action]
   const n = (k: string) => number(m,k)
   const missing = m.get('missing_versions')?.value ?? 0
-  const target = d.task ?? '未指定任务'
+  const target = d.task ?? t('タスク指定なし', 'No task selected')
+  const unknown = t('不明', 'Unknown')
+  const implementation = t('実装', 'Implementation')
+  const actions = {
+    batch: [t('並列実行の準備完了', 'Ready in parallel'), t('並列実行できます', 'Run tasks in parallel'), implementation],
+    serial: [t('次の作業', 'Next step'), t('順番に実行', 'Run in sequence'), implementation],
+    working: [t('作業中', 'In progress'), t('タスクの結果待ち', 'Waiting for task results'), implementation],
+    resolve: [t('要対応', 'Action needed'), t('ブロックを解消', 'Unblock the task'), implementation],
+    paused: [t('一時停止中', 'Paused'), t('引き継ぎ条件を確認', 'Check handoff conditions'), implementation],
+    resume: [t('ソース確認済み', 'Source verified'), t('再開の手順を確認', 'Review how to resume'), implementation],
+    review: [t('レビュー可能', 'Ready for review'), t('提出された証拠を確認', 'Review submitted evidence'), t('監査', 'Audit')],
+    close: [t('完了準備', 'Closing'), t('納品条件を確認', 'Check delivery requirements'), t('検収', 'Acceptance')],
+    complete: [t('完了', 'Complete'), t('計画が完了しました', 'Plan completed'), t('完了', 'Complete')],
+    archived: [t('アーカイブ済み', 'Archived'), t('アーカイブを確認', 'Review the archive'), t('アーカイブ', 'Archive')],
+    waiting: [t('待機中', 'Waiting'), t('前提条件を確認', 'Check prerequisites'), t('待機', 'Waiting')],
+  }
+  const [caption, headline, current] = actions[action]
+  const blockers = {
+    conflict: t('書き込み範囲が競合しています。推奨されたグループに分けて実行してください。', 'Write scopes overlap. Run the suggested groups separately.'),
+    prerequisite: t('前提タスクが未完了です。依存関係を確認してください。', 'Prerequisites are incomplete. Check the dependencies.'),
+    capacity: t('並列実行の上限に達しました。空きが出るまでお待ちください。', 'All workers are busy. Wait for a slot to open.'),
+    blocked: t('開発セッションでこのタスクが進められない原因を確認してください。', 'Check the development session for the cause of this block.'),
+    unknown: t('ブロックの原因は不明です。', 'The cause of the block is unknown.'),
+  }
   const blocker = d.blocker ? blockers[d.blocker] : undefined
   const reason = blocker ?? ({
-    batch: '当前批次有 ' + n('batch_size') + ' 项可并行。',
-    serial: '按运行时推荐顺序逐项推进。', resume: '已核对当前来源，请查看运行时建议。', paused: '交接记录仅供参考，继续前需核实当前来源。',
-    review: '运行时已确认可开始审计。', working: '执行中 ' + n('working') + ' 项，等待新结果。',
-    complete: '完成状态由运行时确认。', archived: '归档状态下没有待执行任务。',
-    close: '运行时已允许进入收尾阶段。', waiting: '当前没有可确认的推荐任务。',
-    resolve: '请在开发会话中核对阻塞原因。',
+    batch: t('このグループでは' + n('batch_size') + '件を並列実行できます。', 'Tasks ready to run in parallel · ' + n('batch_size')),
+    serial: t('推奨順にタスクを一つずつ進めてください。', 'Follow the suggested order, one task at a time.'),
+    resume: t('現在のソースを確認済みです。再開の手順を確認してください。', 'The source is verified. Review the suggested steps to resume.'),
+    paused: t('引き継ぎ記録は参考情報です。再開前に現在のソースを確認してください。', 'The handoff is for reference. Verify the current source before resuming.'),
+    review: t('監査を開始できます。', 'The runtime confirmed that the audit can start.'),
+    working: t(n('working') + '件が実行中です。結果をお待ちください。', 'Waiting for results. Tasks in progress · ' + n('working')),
+    complete: t('実行環境で完了を確認しました。', 'The runtime confirmed completion.'),
+    archived: t('アーカイブ済みのため、実行待ちのタスクはありません。', 'This plan is archived with no tasks waiting to run.'),
+    close: t('計画を完了する準備が整いました。', 'The runtime confirmed the plan can be closed.'),
+    waiting: t('現在、推奨できるタスクはありません。', 'No recommended task is confirmed yet.'),
+    resolve: t('開発セッションでブロックの原因を確認してください。', 'Check the development session for the cause of the block.'),
   })[action]
   const disclosures: Disclosure[] = [{
-    key: 'frontier', title: '依赖与调度', hint: d.blocker ? '需要处理' : '就绪 ' + n('ready'),
-    lines: [['推荐任务', target], ['就绪 / 暂停', n('ready') + ' / ' + n('paused')],
-      ['阻塞 / 冲突', n('blocked') + ' / ' + n('conflicts')],
-      ...(m.has('holds') ? [['明确挂起', n('holds')] as [string, string]] : []), ['相关任务', d.related ?? '未提供'],
-      ['运行时提示', reason]],
+    key: 'frontier', title: t('依存関係と実行順', 'Dependencies and scheduling'),
+    hint: d.blocker ? t('要対応', 'Action needed') : t('準備完了 ', 'Ready ') + n('ready'),
+    lines: [[t('推奨タスク', 'Recommended task'), target], [t('準備完了 / 一時停止', 'Ready / paused'), n('ready') + ' / ' + n('paused')],
+      [t('ブロック / 競合', 'Blocked / conflicts'), n('blocked') + ' / ' + n('conflicts')],
+      ...(m.has('holds') ? [[t('明示的な保留', 'Explicit holds'), n('holds')] as [string, string]] : []),
+      [t('関連タスク', 'Related task'), d.related ?? t('指定なし', 'Not provided')],
+      [t('推奨事項', 'Runtime guidance'), reason]],
   }]
   if (d.savedTask || d.handoff || d.checkpoint || action === 'resume' || action === 'paused') {
+    const source = { current: t('確認済み', 'Verified'), stale: t('ソース変更あり', 'Source changed'), unknown: t('未確認', 'Not checked') }
+    const savedNext = { resume: t('作業を再開', 'Resume'), verify: t('証拠を確認', 'Verify evidence'),
+      resolve: t('ブロックを解消', 'Resolve block'), review: t('レビュー', 'Review') }
+    const owners = { planner: t('計画', 'Planner'), executor: t('実装', 'Implementer'), tester: t('検証', 'Verifier'),
+      advisor: t('助言', 'Advisor'), auditor: t('独立検証', 'Independent review') }
     const lines: [string,string][] = [
-      ['历史任务', d.savedTask ?? '未知'], ['检查点 / 交接', (d.checkpoint ?? '未知') + ' / ' + (d.handoff ?? '未知')],
-      ['保存的下一步', d.savedNext ? savedNext[d.savedNext] : '未提供'],
+      [t('以前のタスク', 'Previous task'), d.savedTask ?? unknown],
+      [t('チェックポイント / 引き継ぎ', 'Checkpoints / handoffs'), (d.checkpoint ?? unknown) + ' / ' + (d.handoff ?? unknown)],
+      [t('保存された次の作業', 'Saved next step'), d.savedNext ? savedNext[d.savedNext] : t('指定なし', 'Not provided')],
     ]
-    if (d.owner) lines.push(['授权角色', owners[d.owner]])
-    if (d.deadline) lines.push(['期限 · UTC', d.deadline.slice(0,16).replace('T',' ')])
-    lines.push(['当前来源', source[d.sourceCheck ?? 'unknown']])
-    disclosures.push({ key: 'saved', title: '历史交接', hint: source[d.sourceCheck ?? 'unknown'], lines })
+    if (d.owner) lines.push([t('許可された役割', 'Authorized role'), owners[d.owner]])
+    if (d.deadline) lines.push([t('期限 · UTC', 'Deadline · UTC'), utc(d.deadline, true)])
+    lines.push([t('現在のソース', 'Current source'), source[d.sourceCheck ?? 'unknown']])
+    disclosures.push({ key: 'saved', title: t('過去の引き継ぎ', 'Previous handoff'), hint: source[d.sourceCheck ?? 'unknown'], lines })
+  }
+  const joint = {
+    waiting: t('前提タスク待ち', 'Waiting for prerequisites'), passed: t('合格', 'Passed'), failed: t('不合格', 'Failed'),
+    absent: t('未設定', 'Not set'), unavailable: unknown,
   }
   disclosures.push({
-    key: 'revision', title: '版本与审计', hint: d.commit?.slice(0,8) ?? '提交未知',
-    lines: [['计划修订', d.revision ? 'R' + d.revision : '未知'], ['图版本', String(d.version ?? '未知')],
-      ['Git HEAD', d.commit ?? '未知'], ['本次复核', d.review === 'ready' ? '可以开始' : d.review === 'waiting' ? '等待条件' : '未确认'],
-      ...(missing ? [['缺失版本', n('missing_versions')] as [string, string]] : []),
-      ['历史通过 / 失败', n('passed') + ' / ' + n('failed')], ['联合验收', d.joint === 'waiting' ? '等待前置任务' : d.joint === 'passed' ? '已通过' : d.joint === 'failed' ? '未通过' : d.joint === 'absent' ? '未设置' : '未确认']],
+    key: 'revision', title: t('バージョンと監査', 'Versions and audit'), hint: d.commit?.slice(0,8) ?? t('コミット不明', 'Unknown commit'),
+    lines: [[t('計画の改訂', 'Plan revision'), d.revision ? 'R' + d.revision : unknown],
+      [t('グラフのバージョン', 'Graph version'), String(d.version ?? unknown)],
+      ['Git HEAD', d.commit ?? unknown],
+      [t('今回のレビュー', 'Current review'), d.review === 'ready' ? t('開始可能', 'Ready') : d.review === 'waiting' ? t('条件待ち', 'Waiting') : unknown],
+      ...(missing ? [[t('欠落バージョン', 'Missing versions'), n('missing_versions')] as [string, string]] : []),
+      [t('過去の合格 / 不合格', 'Past passes / failures'), n('passed') + ' / ' + n('failed')],
+      [t('合同検収', 'Joint acceptance'), joint[d.joint ?? 'unavailable']]],
   }, history(d, missing))
   return {
     caption, headline: action === 'resolve' && d.blocker === 'prerequisite' && d.related
-      ? '先完成 ' + d.related : action === 'resolve' && d.blocker === 'prerequisite' ? '检查前置条件' : headline, note: reason, marker: d.task,
+      ? t('先に ' + d.related + ' を完了', 'Complete ' + d.related + ' first')
+      : action === 'resolve' && d.blocker === 'prerequisite' ? t('前提条件を確認', 'Check prerequisites') : headline,
+    note: reason, marker: d.task,
     emphasis: d.blocker || ['resume', 'paused', 'resolve'].includes(action) ? 'attention' : 'normal',
-    section: d.outcome ? '目标 ' + d.outcome : '交付进度', rows: [
-      ratio(m, '关卡记录', 'recorded_passes', 'gates'),
-      ratio(m, '已验证', 'verified', 'primary', 'verification_bp'),
-      ratio(m, '已实现', 'implemented', 'executable', 'implementation_bp'),
+    section: d.outcome ? t('目標 ', 'Goal ') + d.outcome : t('納品の進捗', 'Delivery progress'), rows: [
+      ratio(m, t('ゲートの記録', 'Gate records'), 'recorded_passes', 'gates'),
+      ratio(m, t('検証済み', 'Verified'), 'verified', 'primary', 'verification_bp'),
+      ratio(m, t('実装済み', 'Implemented'), 'implemented', 'executable', 'implementation_bp'),
     ],
-    workflow: { current, summary: d.revision ? 'R' + d.revision : '修订未知' },
+    workflow: { current, summary: d.revision ? 'R' + d.revision : t('改訂番号不明', 'Unknown revision') },
     disclosures,
   }
 }

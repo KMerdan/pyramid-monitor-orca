@@ -1,35 +1,39 @@
+import { t } from './i18n.ts'
 import { glyph, html, pathLabel, plural } from './markup.ts'
 import type { Coverage } from './plan-types.ts'
 
-const messages: Record<string, string> = {
-  not_run: '请在当前工作树运行计划要求的测试。',
-  source_changed: '代码已变化，请重新运行测试。',
-  invalid_report: '报告无效，请检查覆盖率工具的输出。',
-  missing_report: '未找到覆盖率报告，请重新生成。',
-  no_tests: '没有测试记录，请检查测试范围。',
-  tests_failed: '请修复失败的测试后重试。',
-  runner_failed: '测试命令执行失败，请检查运行日志。',
-  below_minimum: '请为未覆盖的代码补充测试。',
-  no_changes: '范围内没有变更。',
-  no_executable_lines: '范围内没有可执行行。',
-  unavailable: '无法核对报告，请检查本地运行时。',
+function message(reason: string) {
+  const messages: Record<string, string> = {
+    not_run: t('現在の作業ツリーで計画に必要なテストを実行してください。', 'Run the required tests in the current worktree.'),
+    source_changed: t('コードが変更されました。テストを再実行してください。', 'The code changed. Run the tests again.'),
+    invalid_report: t('レポートが無効です。カバレッジツールの出力を確認してください。', 'Invalid report. Check the coverage tool output.'),
+    missing_report: t('カバレッジレポートが見つかりません。再生成してください。', 'Coverage report missing. Generate a new one.'),
+    no_tests: t('テスト記録がありません。対象範囲を確認してください。', 'No test records. Check the test scope.'),
+    tests_failed: t('失敗したテストを修正して再実行してください。', 'Fix the failing tests and run them again.'),
+    runner_failed: t('テストコマンドが失敗しました。実行ログを確認してください。', 'The test command failed. Check the run log.'),
+    below_minimum: t('未カバーのコードにテストを追加してください。', 'Add tests for uncovered code.'),
+    no_changes: t('対象範囲に変更はありません。', 'No changes in scope.'),
+    no_executable_lines: t('対象範囲に実行可能な行はありません。', 'No executable lines in scope.'),
+    unavailable: t('レポートを確認できません。ローカルの実行環境を確認してください。', 'Cannot verify the report. Check the local runtime.'),
+  }
+  return messages[reason]
 }
 
 export function coverageLabel(c: Coverage) {
-  if (c.status === 'stale') return '报告已过期'
-  if (c.tests === 'failed') return '测试失败'
-  if (c.status === 'not_applicable') return '不适用'
-  if (c.status === 'pending') return '待检测'
-  if (c.status === 'passed') return '已达标'
-  if (c.reason === 'below_minimum') return '未达标'
-  return '未通过'
+  if (c.status === 'stale') return t('期限切れ', 'Stale report')
+  if (c.tests === 'failed') return t('テスト失敗', 'Tests failed')
+  if (c.status === 'not_applicable') return t('対象外', 'Not applicable')
+  if (c.status === 'pending') return t('計測待ち', 'Pending')
+  if (c.status === 'passed') return t('基準達成', 'Threshold met')
+  if (c.reason === 'below_minimum') return t('基準未達', 'Below threshold')
+  return t('不合格', 'Failed')
 }
 
 export function blocker(c?: Coverage) {
   if (!c || c.status === 'passed' || c.status === 'not_applicable') return ''
   return c.status === 'failed' && c.reason === 'below_minimum' && c.tests !== 'failed'
-    ? '覆盖率未达 ' + c.minimum + '%'
-    : '覆盖率 · ' + coverageLabel(c)
+    ? t('カバレッジが基準の' + c.minimum + '%未満', 'Coverage below ' + c.minimum + '%')
+    : t('カバレッジ', 'Coverage') + ' · ' + coverageLabel(c)
 }
 
 export function coveragePercent({ status, total, covered }: Coverage) {
@@ -41,7 +45,7 @@ export function coveragePercent({ status, total, covered }: Coverage) {
 export function coverage(c?: Coverage) {
   if (!c)
     return html`<div class="between no-coverage">
-      <span>代码覆盖率</span><span class="tiny">本计划未配置</span>
+      <span>${t('コードカバレッジ', 'Code coverage')}</span><span class="tiny">${t('計画に設定なし', 'Not configured')}</span>
     </div>`
   const { total, covered, minimum, status } = c
   const percent = coveragePercent(c)
@@ -49,41 +53,42 @@ export function coverage(c?: Coverage) {
   // Never round a near miss up to the threshold. The runtime owns the verdict.
   const missing = measured ? Math.ceil((minimum * total) / 100) - covered : null
   const tests = status === 'stale' ? 'unknown' : c.tests
+  const note = message(c.reason)
   const result =
     tests !== 'unknown' && c.testsTotal && c.testsPassed != null
-      ? c.testsPassed + '/' + c.testsTotal + ' 通过'
-      : { passed: '通过', failed: '失败', unknown: '结果未知' }[tests]
+      ? c.testsPassed + '/' + c.testsTotal + t(' 成功', ' passed')
+      : { passed: t('成功', 'Passed'), failed: t('失敗', 'Failed'), unknown: t('不明', 'Unknown') }[tests]
   return html`<section class="insight coverage" data-status="${status}">
     <div class="between">
-      <h2>代码覆盖率</h2>
+      <h2>${t('コードカバレッジ', 'Code coverage')}</h2>
       <b>${coverageLabel(c)}</b>
     </div>
     <div class="between">
       <span class="number">${percent === null ? '—' : percent + '%'}</span>
-      <span class="tiny">${c.scope === 'changed' ? '变更行' : '全项目'} · 门槛 ${minimum}%</span>
+      <span class="tiny">${c.scope === 'changed' ? t('変更行', 'Changed lines') : t('プロジェクト全体', 'Entire project')} · ${t('基準', 'Target')} ${minimum}%</span>
     </div>
     ${measured
       ? html`<div class="track" aria-hidden="true">
             <i style="width:${percent}%"></i><em style="left:${minimum}%"></em>
           </div>
           <div class="between">
-            <span>已覆盖 ${plural(covered)} / ${plural(total)} 行</span>
-            ${missing && missing > 0 ? html`<b>还差 ${plural(missing)} 行</b>` : ''}
+            <span>${t('カバー済み', 'Covered')} ${plural(covered)} / ${plural(total)} ${t('行', total === 1 ? 'line' : 'lines')}</span>
+            ${missing && missing > 0 ? html`<b>${t('あと' + plural(missing) + '行', plural(missing) + (missing === 1 ? ' line short' : ' lines short'))}</b>` : ''}
           </div>`
       : total === 0 && status !== 'stale'
-        ? html`<span>适用行数 0</span>`
+        ? html`<span>${t('対象行なし', 'No applicable lines')}</span>`
         : ''}
     ${tests === 'unknown'
       ? ''
       : html`<div class="between">
-          <span>必需测试</span>
+          <span>${t('必須テスト', 'Required tests')}</span>
           <span>${result}</span>
         </div>`}
-    ${messages[c.reason] ? html`<p class="tiny">${messages[c.reason]}</p>` : ''}
+    ${note ? html`<p class="tiny">${note}</p>` : ''}
     ${measured && c.uncovered.length
       ? html`<details class="uncovered">
           <summary>
-            ${total - covered > c.uncovered.length ? '查看未覆盖行示例' : '查看未覆盖行'} ${glyph('next')}
+            ${total - covered > c.uncovered.length ? t('未カバー行の例を表示', 'Show sample uncovered lines') : t('未カバー行を表示', 'Show uncovered lines')} ${glyph('next')}
           </summary>
           ${c.uncovered.map((item) => pathLabel(item))}
         </details>`

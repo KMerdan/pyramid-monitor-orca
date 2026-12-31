@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { bridge } from './bridge.mjs'
 
 const files = [
+  'src/i18n.ts',
   'src/plan-types.ts',
   'src/plan.ts',
   'src/plan-panel.ts',
@@ -32,38 +33,39 @@ test('published artifact has only reviewed assets and no private or development 
     const contents = readFileSync(output, 'utf8')
     const source = file === 'LICENSE' ? file : join('plugin', file)
     assert.equal(contents, readFileSync(source, 'utf8'))
-    assert.doesNotMatch(contents, /\/Users\/|\/home\/|\/tmp\/|[A-Z]:\\|CODEX_HOME|ORCA_AGENT_|\.pyramid(?!-monitor)|hooks\.json|model-runs|node_modules|\.orca\/|dev\/|模拟数据|demo\/refunds|fixture|simulated|python|sqlite/i)
+    assert.doesNotMatch(contents, /\/Users\/|\/home\/|\/tmp\/|[A-Z]:\\|CODEX_HOME|ORCA_AGENT_|\.pyramid(?!-monitor)|hooks\.json|model-runs|node_modules|\.orca\/|dev\/|模拟数据|サンプルデータ|Offline preview|demo\/refunds|fixture|simulated|python|sqlite/i)
     if (!file.endsWith('.ts')) continue
     const { importedFiles, referencedFiles, typeReferenceDirectives } = ts.preProcessFile(contents, true, true)
     const imports = [...importedFiles, ...referencedFiles, ...typeReferenceDirectives]
     for (const { fileName } of imports) {
       const allowed = {
+        'src/i18n.ts': [],
         'src/plan-types.ts': [],
-        'src/plan.ts': ['./indicators.ts', './outcome.ts', './plan-types.ts', './protocol.ts', './wire.ts'],
-        'src/plan-panel.ts': ['./activity.ts', './analytics.ts', './art.ts', './chart.ts', './markup.ts', './plan-types.ts', './view.ts', './workflow.ts'],
-        'src/measurements.ts': ['./markup.ts', './plan-types.ts'],
-        'src/workflow.ts': ['./measurements.ts', './activity.ts', './art.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts', './summary.ts'],
-        'src/summary.ts': ['./coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts'],
-        'src/analytics.ts': ['./measurements.ts', './view.ts', './activity.ts', './art.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts', './workflow.ts'],
-        'src/activity.ts': ['./markup.ts', './plan-types.ts'],
-        'src/indicators.ts': ['./plan-types.ts'],
-        'src/coverage.ts': ['./markup.ts', './plan-types.ts'],
-        'src/markup.ts': ['./art.ts'],
-        'src/quality.ts': ['./view.ts', './outcome.ts', './protocol.ts'],
-        'src/quality-panel.ts': ['./view.ts'],
-        'src/performance.ts': ['./view.ts', './outcome.ts', './protocol.ts', './insights.ts'],
-        'src/chart.ts': ['./view.ts'],
-        'src/report.ts': ['./protocol.ts', './view.ts'],
-        'src/report-panel.ts': ['./view.ts'],
-        'src/panel.ts': ['./plan-panel.ts', './chart.ts', './quality-panel.ts', './report-panel.ts', './art.ts', './view.ts'],
+        'src/plan.ts': ['./i18n.ts', './indicators.ts', './outcome.ts', './plan-types.ts', './protocol.ts', './wire.ts'],
+        'src/plan-panel.ts': ['./i18n.ts', './activity.ts', './analytics.ts', './art.ts', './chart.ts', './markup.ts', './plan-types.ts', './view.ts', './workflow.ts'],
+        'src/measurements.ts': ['./i18n.ts', './markup.ts', './plan-types.ts'],
+        'src/workflow.ts': ['./i18n.ts', './measurements.ts', './activity.ts', './art.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts', './summary.ts'],
+        'src/summary.ts': ['./i18n.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts'],
+        'src/analytics.ts': ['./i18n.ts', './measurements.ts', './view.ts', './activity.ts', './art.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts', './workflow.ts'],
+        'src/activity.ts': ['./i18n.ts', './markup.ts', './plan-types.ts'],
+        'src/indicators.ts': ['./i18n.ts', './plan-types.ts'],
+        'src/coverage.ts': ['./i18n.ts', './markup.ts', './plan-types.ts'],
+        'src/markup.ts': ['./i18n.ts', './art.ts'],
+        'src/quality.ts': ['./i18n.ts', './view.ts', './outcome.ts', './protocol.ts'],
+        'src/quality-panel.ts': ['./i18n.ts', './view.ts'],
+        'src/performance.ts': ['./i18n.ts', './view.ts', './outcome.ts', './protocol.ts', './insights.ts'],
+        'src/chart.ts': ['./i18n.ts', './view.ts'],
+        'src/report.ts': ['./i18n.ts', './protocol.ts', './view.ts'],
+        'src/report-panel.ts': ['./i18n.ts', './view.ts'],
+        'src/panel.ts': ['./i18n.ts', './plan-panel.ts', './chart.ts', './quality-panel.ts', './report-panel.ts', './art.ts', './view.ts'],
         'src/view.ts': ['orca','./plan-types.ts'],
-        'src/worker.ts': ['orca/worker', './monitor.ts', './presentation.ts', './protocol.ts', './registration.ts', './report.ts', './view.ts', './wire.ts'],
+        'src/worker.ts': ['./i18n.ts', 'orca/worker', './monitor.ts', './presentation.ts', './protocol.ts', './registration.ts', './report.ts', './view.ts', './wire.ts'],
         'src/monitor.ts': ['./plan.ts','./plan-types.ts', 'node:net', './protocol.ts', './registration.ts', './report.ts', './wire.ts'],
         'src/protocol.ts': ['./plan.ts', './wire.ts', './insights.ts'],
         'src/insights.ts': ['./wire.ts'],
-        'src/outcome.ts': ['./protocol.ts', './view.ts', './insights.ts'],
+        'src/outcome.ts': ['./i18n.ts', './protocol.ts', './view.ts', './insights.ts'],
         'src/wire.ts': ['node:buffer'],
-        'src/presentation.ts': ['./plan.ts', './performance.ts', './quality.ts', './outcome.ts', './protocol.ts', './view.ts'],
+        'src/presentation.ts': ['./i18n.ts', './plan.ts', './performance.ts', './quality.ts', './outcome.ts', './protocol.ts', './view.ts'],
         'src/registration.ts': ['node:crypto', 'node:buffer', 'node:fs', 'node:fs/promises', 'node:os', 'node:path', 'node:process', 'orca/worker', './wire.ts'],
       }
       assert.ok(allowed[file]?.includes(fileName), file + ' imports ' + fileName)

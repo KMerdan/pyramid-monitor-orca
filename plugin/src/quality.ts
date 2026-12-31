@@ -1,25 +1,35 @@
+import { t } from './i18n.ts'
 import type { Reading } from './protocol.ts'
 import { number, ratio } from './outcome.ts'
 import type { View } from './view.ts'
 
-const gates = {
-  disabled: '未启用覆盖率门槛', not_applicable: '本次不适用', unavailable: '覆盖率尚未确认',
-  stale: '需要更新覆盖证据', failed: '覆盖率未达标', passed: '覆盖率检查通过',
-}
-const audits = { passed: '已通过', failed: '未通过', pending: '待复核', unavailable: '未确认' }
-const joint = { absent: '未设置', waiting: '待前置项', failed: '未通过', passed: '已通过', unavailable: '未确认' }
-const gaps = {
-  failed: '检查受影响任务的未覆盖分支。',
-  stale: '来源已变化，历史结果不能确认本次验收。',
-  disabled: '当前计划未启用硬性覆盖要求。',
-  not_applicable: '运行时已标记本次无需覆盖率检查。',
-  unavailable: '当前快照没有可确认的覆盖率判定。',
-  passed: '此结论仅适用于本次覆盖率检查。',
-}
 const percent = (bp: number) => Number((bp / 100).toFixed(2)) + '%'
 
 export function quality({ metrics: m, insights: facts, freshness }: Reading): View | undefined {
   if (!facts && freshness === 'current' && !m.has('coverage_bp')) return
+  const gates = {
+    disabled: t('カバレッジ基準は未設定', 'No coverage threshold'),
+    not_applicable: t('今回は対象外', 'Coverage does not apply'),
+    unavailable: t('カバレッジは未確認', 'Coverage unconfirmed'),
+    stale: t('カバレッジの再計測が必要', 'Measure coverage again'),
+    failed: t('カバレッジ基準に未達', 'Below coverage threshold'),
+    passed: t('カバレッジ基準を達成', 'Coverage threshold met'),
+  }
+  const audits = {
+    passed: t('合格', 'Passed'), failed: t('不合格', 'Failed'),
+    pending: t('確認待ち', 'Pending'), unavailable: t('不明', 'Unknown'),
+  }
+  const joint = {
+    ...audits, absent: t('未設定', 'Not set'), waiting: t('前提待ち', 'Waiting on tasks'),
+  }
+  const gaps = {
+    failed: t('対象タスクでテストされていない分岐を確認してください。', 'Check untested branches in the affected tasks.'),
+    stale: t('ソースが変更されたため、過去の結果では今回の検収を判断できません。', 'The source changed. Earlier results cannot confirm acceptance now.'),
+    disabled: t('この計画ではカバレッジ基準を設けていません。', 'This plan has no required coverage threshold.'),
+    not_applicable: t('今回はカバレッジの確認が不要です。', 'This run does not require a coverage check.'),
+    unavailable: t('現在のスナップショットにカバレッジの判定がありません。', 'The current snapshot has no coverage verdict.'),
+    passed: t('この判定は今回のカバレッジ確認にのみ適用されます。', 'This verdict applies only to this coverage check.'),
+  }
   const current = freshness === 'current'
   const d = current ? facts ?? {} : {}
   const gate = freshness === 'stale' ? 'stale' : d.gate ?? 'unavailable'
@@ -29,47 +39,62 @@ export function quality({ metrics: m, insights: facts, freshness }: Reading): Vi
     const v = m.get(key)
     return v?.state === 'known' && v.value != null && v.value <= 10000 ? v.value : undefined
   }
-  const extent = d.scope === 'changed_lines' ? '变更行' : d.scope === 'project_lines' ? '项目行' : '范围未知'
+  const extent = d.scope === 'changed_lines' ? t('変更行', 'Changed lines')
+    : d.scope === 'project_lines' ? t('プロジェクト全体', 'Entire project') : t('範囲不明', 'Unknown scope')
   const threshold = bp('threshold_bp')
   const observed = bp('coverage_bp')
-  const proof = d.proof ?? '缺少引用'
+  const proof = d.proof ?? t('参照なし', 'No reference')
   const state = d.joint ?? 'unavailable'
   const audit = audits[d.audit ?? 'unavailable']
-  const target = threshold == null ? '未提供' : percent(threshold)
+  const target = threshold == null ? t('指定なし', 'Not specified') : percent(threshold)
   const progress = (label: string, key: string) => {
     const value = bp(key)
-    return { label, value: value == null ? '未知' : percent(value), percent: value == null ? undefined : value / 100 }
+    return { label, value: value == null ? t('不明', 'Unknown') : percent(value), percent: value == null ? undefined : value / 100 }
   }
+  // The plan view omits absent observations. Keep explicit zeroes and pending verdicts.
+  const results = [
+    [t('成功', 'Passed'), 'qa_passed'], [t('失敗', 'Failed'), 'qa_failed'], [t('スキップ', 'Skipped'), 'qa_skipped'],
+  ]
+  const tests: [string, string][] = results.map(([label, key]) => [label, n(key)])
+  const states = [
+    [t('結果', 'Results'), d.returned === 'received' ? t('受信済み', 'Received')
+      : d.returned === 'pending' ? t('待機中', 'Pending') : t('不明', 'Unknown'), d.returned],
+    [t('実装済み', 'Implemented'), n('implemented'), undefined],
+    [t('独立検証', 'Independent review'), audits[d.verification ?? 'unavailable'], d.verification],
+    [t('合同検収', 'Joint acceptance'), joint[state], state],
+  ] as const
+  const steps: [string, string][] = states.map(([label, value]) => [label, value])
   return {
-    caption: gate === 'stale' ? '历史数据' : '行覆盖率 · ' + extent,
+    caption: gate === 'stale' ? t('過去のデータ', 'Historical data') : t('行カバレッジ', 'Line coverage') + ' · ' + extent,
     headline: gates[gate], marker: d.affected,
-    note: state === 'waiting' ? '前置项未完成，联合验收仍在等待。' :
-      state === 'failed' ? '联合验收未通过，请核对当前证据。' : gaps[gate],
+    note: state === 'waiting' ? t('前提タスクが完了するまで合同検収は保留です。', 'Joint acceptance is waiting for prerequisite tasks.')
+      : state === 'failed' ? t('合同検収は不合格です。現在の証拠を確認してください。', 'Joint acceptance failed. Check the current evidence.') : gaps[gate],
     emphasis: ['failed', 'stale', 'unavailable'].includes(gate) || ['failed','waiting'].includes(state) ? 'attention' : 'normal',
     quality: {
       gate, percent: observed == null ? '—' : percent(observed), bp: observed, target: threshold,
-      threshold: gate === 'disabled' ? '未启用' : gate === 'not_applicable' ? '不适用' : target,
+      threshold: gate === 'disabled' ? t('無効', 'Disabled') : gate === 'not_applicable' ? t('対象外', 'Not applicable') : target,
       lines: n('covered_lines') + ' / ' + n('total_lines'),
-      tests: [['通过',n('qa_passed')],['失败',n('qa_failed')],['跳过',n('qa_skipped')]],
-      steps: [
-        ['结果返回', d.returned === 'received' ? '已返回' : d.returned === 'pending' ? '等待中' : '未确认'],
-        ['已实现', n('implemented')], ['独立验证', audits[d.verification ?? 'unavailable']],
-        ['联合验收', joint[state]],
-      ],
+      tests, steps,
+      knownTests: tests.filter((_, i) => current && m.get(results[i][1])?.value != null),
+      knownSteps: steps.filter((_, i) => states[i][2] != null && states[i][2] !== 'unavailable'),
     },
-    section: '验收证据',
-    rows: [ratio(m, '已声明验收条件', 'declared','executable','criteria_bp'),
-      progress('需求追踪', 'tracing_bp'), progress('验收证据完整度','evidence_bp')],
+    section: t('検収の証拠', 'Acceptance evidence'),
+    rows: [ratio(m, t('検収条件を定義済み', 'Acceptance criteria defined'), 'declared','executable','criteria_bp'),
+      progress(t('要件の追跡', 'Requirements traced'), 'tracing_bp'),
+      progress(t('検収証拠の充足率', 'Evidence completeness'), 'evidence_bp')],
     disclosures: [
-      { key:'evidence', title:'当前候选与缺口', hint:proof, lines:[
-        ['受影响任务',d.affected ?? '未提供'], ['证据引用',proof], ['当前 Git',d.commit ?? '未知'],
-        ['证据时效', gate === 'stale' ? '已过期' : d.proof ? '见当前引用' : '未确认'],
-        ['覆盖范围',extent], ['覆盖门槛',gate === 'disabled' ? '未启用' : target], ['检查提示',gaps[gate]],
+      { key:'evidence', title:t('現在の候補と不足項目', 'Current candidate and gaps'), hint:proof, lines:[
+        [t('対象タスク', 'Affected task'),d.affected ?? t('指定なし', 'Not specified')],
+        [t('証拠の参照先', 'Evidence reference'),proof], [t('現在の Git', 'Current Git commit'),d.commit ?? t('不明', 'Unknown')],
+        [t('証拠の有効性', 'Evidence freshness'), gate === 'stale' ? t('期限切れ', 'Stale') : d.proof ? t('参照先で確認', 'See reference') : t('不明', 'Unknown')],
+        [t('対象範囲', 'Scope'),extent], [t('カバレッジ基準', 'Coverage threshold'),gate === 'disabled' ? t('無効', 'Disabled') : target],
+        [t('確認事項', 'Check'),gaps[gate]],
       ] },
-      { key:'audit', title:'历史审计', hint:(incompleteHistory ? '最近可见 · ' : '最近 · ') + audit, lines:[
-        ['通过',n('passed')],['失败',n('failed')],['待复核',n('pending')],['重新打开',n('reopened')],
-        ...(incompleteHistory ? [['缺失版本',n('missing_versions')] as [string,string]] : []),
-        ['结论范围','仅限当次审计，不能代替本次联合验收。'],
+      { key:'audit', title:t('監査履歴', 'Audit history'), hint:(incompleteHistory ? t('表示可能な最新結果', 'Latest visible') : t('最新', 'Latest')) + ' · ' + audit, lines:[
+        [t('合格', 'Passed'),n('passed')],[t('不合格', 'Failed'),n('failed')],[t('確認待ち', 'Pending'),n('pending')],
+        [t('再開', 'Reopened'),n('reopened')],
+        ...(incompleteHistory ? [[t('欠落バージョン', 'Missing versions'),n('missing_versions')] as [string,string]] : []),
+        [t('判定の範囲', 'Verdict scope'),t('各監査時点の判定です。今回の合同検収には別途確認が必要です。', 'Each verdict covers its own audit. Joint acceptance needs a separate review.')],
       ] },
     ],
   }

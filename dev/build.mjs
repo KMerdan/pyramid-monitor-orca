@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const files = [
+  'src/i18n.ts',
   'src/plan-types.ts',
   'src/plan.ts',
   'src/plan-panel.ts',

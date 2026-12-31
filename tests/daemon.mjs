@@ -60,7 +60,7 @@ try {
   assert.equal((await read('followPanel')).performance.split.total,140)
   const elapsed=Date.now()-start
   focus('b')
-  assert.equal((await read()).headline,'Token 未知')
+  assert.equal((await read()).headline,'トークン数は不明')
   focus('a')
   assert.equal((await read()).performance.split.total,140)
   console.log('Daemon and packaged worker verified. Duplicate ignored. A 100 → 140 in '+elapsed+' ms. B unknown. A 140.')

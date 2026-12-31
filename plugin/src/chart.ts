@@ -1,25 +1,19 @@
+import { locale, t } from './i18n.ts'
 import type { Bar, Performance } from './view.ts'
 
 type Axis = 'phase' | 'role' | 'session' | 'provider' | 'model'
-type Mode = '3D' | '2D' | '数据'
+type Mode = '3D' | '2D' | 'data'
 // Safe to carry across a refresh. Session positions, labels, DOM and
 // measurements belong to one reading and stay inside the chart itself.
 export type ChartOptions = {
   axis?: Axis
+  barKey?: string // A fixed phase, role, provider or model ID. Never retain a session position.
   mode?: Mode
   rotation?: { angle: number }
   persona?: Bar['persona']
 }
-const labels: Record<Axis, string> = {
-  phase: '阶段',
-  role: '角色',
-  session: '会话',
-  provider: '来源',
-  model: '模型',
-}
 const format = (n?: number, partial?: boolean) =>
-  n == null ? '未知' : n.toLocaleString('en-US') + (partial ? '（部分）' : '')
-const ticks = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 })
+  n == null ? t('不明', 'Unknown') : n.toLocaleString(locale()) + (partial ? t('（一部）', ' (partial)') : '')
 
 function el(tag: string, cls = '', text = '') {
   const node = document.createElement(tag)
@@ -29,16 +23,16 @@ function el(tag: string, cls = '', text = '') {
 }
 function values(b: Bar) {
   const pairs = [
-    ['实测', format(b.measured, b.measuredPartial)],
-    ['估算', format(b.estimate, b.estimatePartial)],
+    [t('実測', 'Measured'), format(b.measured, b.measuredPartial)],
+    [t('推定', 'Estimated'), format(b.estimate, b.estimatePartial)],
   ]
-  if (b.document != null) pairs.push(['文档', format(b.document)])
-  if (b.requests != null) pairs.push(['请求', format(b.requests)])
-  if (b.retries != null) pairs.push(['重试', format(b.retries)])
-  if (b.attempts != null) pairs.push(['尝试', format(b.attempts)])
-  if (b.success || b.attempts != null) pairs.push(['成功 / 样本', b.success ?? '未知'])
-  if (b.omitted != null) pairs.push(['未计入', format(b.omitted)])
-  if (b.partial && b.measured == null) pairs.push(['数据范围', '部分记录'])
+  if (b.document != null) pairs.push([t('文書', 'Documents'), format(b.document)])
+  if (b.requests != null) pairs.push([t('リクエスト', 'Requests'), format(b.requests)])
+  if (b.retries != null) pairs.push([t('再試行', 'Retries'), format(b.retries)])
+  if (b.attempts != null) pairs.push([t('試行', 'Attempts'), format(b.attempts)])
+  if (b.success || b.attempts != null) pairs.push([t('成功 / サンプル', 'Successes / sample'), b.success ?? t('不明', 'Unknown')])
+  if (b.omitted != null) pairs.push([t('除外', 'Excluded'), format(b.omitted)])
+  if (b.partial && b.measured == null) pairs.push([t('集計範囲', 'Scope'), t('一部の記録', 'Partial records')])
   return pairs
 }
 
@@ -52,6 +46,7 @@ function plot(
 ) {
   // Orthographic faces share a linear scale and baseline with the flat
   // view. Missing and tiny values never acquire a minimum bar height.
+  const ticks = new Intl.NumberFormat(locale(), { notation: 'compact', maximumSignificantDigits: 3 })
   const svg = document.createElementNS(ns, 'svg')
   const left = 53,
     floor = 152,
@@ -65,7 +60,7 @@ function plot(
     svg.removeAttribute('aria-hidden')
     svg.setAttribute('tabindex', '0')
     svg.setAttribute('role', 'slider')
-    svg.setAttribute('aria-label', '旋转用量图')
+    svg.setAttribute('aria-label', t('使用量グラフを回転', 'Rotate usage chart'))
     svg.setAttribute('aria-valuemin', '-75')
     svg.setAttribute('aria-valuemax', '75')
     function rotate(angle: number) {
@@ -183,6 +178,24 @@ function plot(
   return svg
 }
 
+// Five bars share a narrow plot. Keep the full name in details and in the
+// accessible label while giving the English axis short, readable captions.
+function barCaption(axis: Axis, bar: Bar) {
+  if (locale() !== 'en') return bar.title
+  if (axis === 'session') return '#' + bar.key
+  if (axis === 'phase') {
+    const phases: Record<string, string> = {
+      plan: 'Plan', execute: 'Build', test: 'Test', audit: 'Audit', advise: 'Advice',
+    }
+    return phases[bar.key] ?? bar.title
+  }
+  if (axis === 'role' && bar.persona) {
+    if (bar.key === 'auditor') return 'Review'
+    return { plan: 'Plan', execute: 'Build', check: 'Verify', advise: 'Advise' }[bar.persona]
+  }
+  return bar.title
+}
+
 function facts(b: Bar) {
   const box = el('div', 'bar-facts')
   box.append(el('b', '', b.title))
@@ -220,19 +233,32 @@ export function chart(
   function selectLead() {
     selection = Math.max(
       0,
-      data[axis].bars.findIndex((b) => b.title === data[axis].lead),
+      data[axis].bars.findIndex((b) => b.key === data[axis].lead),
     )
   }
   selectLead()
+  if (picked && axis !== 'session' && options.barKey) {
+    const previous = data[axis].bars.findIndex((bar) => bar.key === options.barKey)
+    if (previous >= 0) selection = previous
+  }
   function draw(restore?: string) {
+    const labels: Record<Axis, string> = {
+      phase: t('段階', 'Phase'),
+      role: t('役割', 'Role'),
+      session: t('セッション', 'Session'),
+      provider: t('提供元', 'Provider'),
+      model: t('モデル', 'Model'),
+    }
     const group = data[axis]
     const bars = unassigned ? [] : group.bars
     const person = bars[selection]?.persona
+    if (restore?.startsWith('bar')) picked = true
     if (person && restore?.startsWith('bar')) {
       chosen = undefined
       choose?.(person)
     }
     options.axis = picked ? axis : undefined
+    options.barKey = picked && axis !== 'session' ? bars[selection]?.key : undefined
     options.mode = mode
     options.persona = chosen ?? (choose && axis === 'role' ? person : undefined)
     const offset = Math.floor(selection / 5) * 5
@@ -252,7 +278,7 @@ export function chart(
     }
     const axes = el('div', 'axes')
     axes.setAttribute('role', 'group')
-    axes.setAttribute('aria-label', '统计维度')
+    axes.setAttribute('aria-label', t('集計軸', 'Usage breakdown'))
     for (const key of Object.keys(labels) as Axis[]) {
       if (!available(key)) continue
       axes.append(
@@ -273,40 +299,42 @@ export function chart(
       el(
         'span',
         'meter',
-        scoped ? '已归因 ' + scoped.linked.toLocaleString('en-US') : '实测 ' + data.measured,
+        scoped ? t('分類済み ', 'Assigned ') + scoped.linked.toLocaleString(locale())
+          : t('実測 ', 'Measured ') + (data.measured ?? t('不明', 'Unknown')),
       ),
     )
-    if (!host && data.estimated !== '未知') legend.append(el('span', 'estimate', '估算 ' + data.estimated))
-    if (axis === 'model') legend.append(el('span', 'chart-hint', '按模型系列'))
+    if (!host && data.estimated != null) legend.append(el('span', 'estimate', t('推定 ', 'Estimated ') + data.estimated))
+    if (axis === 'model') legend.append(el('span', 'chart-hint', t('モデル系列別', 'By model family')))
     panel.append(legend)
     const controls = el('div', 'chart-tools')
     const modes = el('div', 'modes')
     modes.setAttribute('role', 'group')
-    modes.setAttribute('aria-label', '图表样式')
-    for (const key of ['3D', '2D', '数据'] as const)
+    modes.setAttribute('aria-label', t('グラフの形式', 'Chart style'))
+    for (const key of ['3D', '2D', 'data'] as const)
       modes.append(
-        button(key, key, mode === key, () => {
+        button(key, key === 'data' ? t('データ', 'Data') : key, mode === key, () => {
           mode = key
         }),
       )
-    controls.append(el('span', '', mode === '数据' ? 'Token · 明细' : 'Token · 线性刻度'), modes)
+    controls.append(el('span', '', mode === 'data' ? t('トークン · 詳細', 'Tokens · Details') : t('トークン · 線形目盛', 'Tokens · Linear scale')), modes)
     panel.append(controls)
-    if (axis === 'session' && bars.length) panel.append(el('p', 'chart-hint', '编号仅适用于当前快照。'))
+    if (axis === 'session' && bars.length) panel.append(el('p', 'chart-hint', t('番号は現在のスナップショット内でのみ有効です。', 'Numbers apply only to this snapshot.')))
     if (!bars.length || !bars.some((b) => b.measured != null || b.estimate != null)) {
-      const hasTotal = data.measured !== '未知' || data.estimated !== '未知'
+      const hasTotal = data.measured != null || data.estimated != null
       panel.append(
         el(
           'p',
           'chart-hint',
           unassigned
-            ? '该角色没有可归因的用量。'
+            ? t('この役割に割り当てられる使用量はありません。', 'No usage is attributed to this role.')
             : hasTotal
-              ? '已有用量，暂时无法按' + labels[axis] + '归类。'
-              : '此维度暂无可计量的 Token。',
+              ? t('使用量はありますが、' + labels[axis] + '別に分類できません。',
+                  'Usage is recorded, but a breakdown by ' + labels[axis].toLowerCase() + ' is unavailable.')
+              : t('この集計軸で計測できるトークンはありません。', 'No measurable tokens for this breakdown yet.'),
         ),
       )
     }
-    if (mode === '数据') {
+    if (mode === 'data') {
       const table = el('div', 'data-list')
       for (const [i, b] of bars.entries()) {
         if (!choose) {
@@ -338,22 +366,24 @@ export function chart(
           rotation,
         ),
       )
-      if (mode === '3D') panel.append(el('p', 'chart-hint', '左右拖动可旋转图表'))
+      if (mode === '3D') panel.append(el('p', 'chart-hint', t('左右にドラッグしてグラフを回転', 'Drag sideways to rotate the chart')))
       const keys = el('div', 'bar-keys')
       keys.setAttribute('role', 'group')
-      keys.setAttribute('aria-label', '选择' + labels[axis] + '查看精确用量')
+      keys.setAttribute('aria-label', t(labels[axis] + 'を選択して正確な使用量を表示',
+        'Choose a ' + labels[axis].toLowerCase() + ' for exact usage'))
       slice.forEach((b, i) => {
         const n = i + offset
-        const key = button('bar' + n, b.title, n === selection, () => {
+        const key = button('bar' + n, barCaption(axis, b), n === selection, () => {
           selection = n
         })
+        key.title = b.title
         key.setAttribute(
           'aria-label',
           b.title +
-            '，' +
+            t('、', ', ') +
             values(b)
               .map((v) => v.join(' '))
-              .join('，'),
+              .join(t('、', ', ')),
         )
         key.addEventListener('keydown', (e) => {
           const dest = { ArrowRight: n + 1, ArrowLeft: n - 1, Home: 0, End: bars.length - 1 }[e.key]
@@ -368,11 +398,11 @@ export function chart(
       if (bars.length > 5) {
         const pages = el('div', 'chart-tools')
         pages.append(
-          button('previous', '上一组', undefined, () => {
+          button('previous', t('前のグループ', 'Previous group'), undefined, () => {
             selection = offset ? offset - 5 : Math.floor((bars.length - 1) / 5) * 5
           }),
           el('span', '', offset + 1 + '–' + (offset + slice.length) + ' / ' + bars.length),
-          button('next', '下一组', undefined, () => {
+          button('next', t('次のグループ', 'Next group'), undefined, () => {
             selection = offset + 5 >= bars.length ? 0 : offset + 5
           }),
         )
@@ -401,7 +431,7 @@ export function chart(
     )
       panel.append(facts(group.unknown))
     if (axis === 'session' && data.hidden)
-      panel.append(el('p', 'chart-hint', '另有 ' + data.hidden + ' 个会话未展开。'))
+      panel.append(el('p', 'chart-hint', t('ほか' + data.hidden + '件のセッションを省略しています。', data.hidden + (data.hidden === 1 ? ' more session is hidden.' : ' more sessions are hidden.'))))
     root.replaceChildren(panel)
     if (restore) {
       const items = Array.from(panel.querySelectorAll('button'))
@@ -429,7 +459,7 @@ export function chart(
     }
     const active = document.activeElement
     const focus = active instanceof HTMLElement && root.contains(active) ? active.dataset.key : undefined
-    const title = data[axis].bars[selection]?.title
+    const key = data[axis].bars[selection]?.key
     data = next
     if (!picked || !available(axis)) {
       axis = preferred(data)
@@ -437,7 +467,7 @@ export function chart(
       draw(focus)
       return
     }
-    selection = axis === 'session' ? 0 : data[axis].bars.findIndex((b) => b.title === title)
+    selection = axis === 'session' ? 0 : data[axis].bars.findIndex((b) => b.key === key)
     if (selection < 0) selectLead()
     draw(focus)
   }

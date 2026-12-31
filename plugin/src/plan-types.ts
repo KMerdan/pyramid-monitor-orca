@@ -120,6 +120,7 @@ export type Snapshot = {
   definitions: Detail[]
   events: Activity[]
   omitted: number
+  moreProofs?: number
   evidenceNote: string
   coverageNote: string
   usage?: string

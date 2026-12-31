@@ -1,5 +1,7 @@
 import type { Snapshot as PlanSnapshot, Inspection } from './plan-types.ts'
 // Panel-facing presentation model. The source owns verdicts, ratios and attribution.
+type ReadingFreshness = 'current' | 'stale' | 'unknown'
+type LanguageSelection = { language: 'ja' | 'en' }
 export type Page = 'monitor' | 'quality' | 'performance' | 'report'
 export type DisplayRow = { label: string; value: string; percent?: number }
 export type Disclosure = { key: string; title: string; hint: string; lines: [string, string][] }
@@ -10,10 +12,13 @@ export type Quality = {
   target?: number
   lines: string
   threshold: string
+  knownTests?: [string, string][]
+  knownSteps?: [string, string][]
   tests: [string, string][]
   steps: [string, string][]
 }
 export type Bar = {
+  key: string
   persona?: 'plan' | 'execute' | 'check' | 'advise'
   title: string
   measured?: number
@@ -37,8 +42,8 @@ export type Performance = {
   model: Group
   split?: { total: number; linked: number; rest: number }
   hidden?: number
-  estimated: string
-  measured: string
+  estimated?: string
+  measured?: string
 }
 export type View = {
   performance?: Performance
@@ -59,11 +64,13 @@ export type Snapshot = {
   kind: 'snapshot'
   project: string
   branch: string
+  freshnessState?: ReadingFreshness
   freshness?: string
   observed: string
   pages: Record<'monitor' | 'quality' | 'performance', View>
 }
 export type ReportRequest = {
+  language?: LanguageSelection['language']
   mode: 'window' | 'active'
   timeZone: string
   start?: string
@@ -143,8 +150,8 @@ export type ReportReply =
 
 declare module 'orca' {
   interface PluginRequests {
-    readPanel: { input: null; output: PanelReply }
-    followPanel: { input: null; output: PanelReply }
+    readPanel: { input: null | LanguageSelection; output: PanelReply }
+    followPanel: { input: null | LanguageSelection; output: PanelReply }
     inspectPlan: { input: { selection: string; graph: number }; output: Inspection | null }
     readReport: { input: ReportRequest; output: ReportReply }
   }

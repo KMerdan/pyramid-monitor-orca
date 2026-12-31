@@ -1,36 +1,38 @@
+import { locale, t } from './i18n.ts'
 import type { Dimension, Series } from './insights.ts'
 import type { Reading } from './protocol.ts'
 import { number, workerUsage } from './outcome.ts'
 import type { Bar, View } from './view.ts'
 
-const phases: Record<string, string> = {
-  plan: '规划',
-  execute: '执行',
-  test: '测试',
-  audit: '审计',
-  advise: '建议',
+function titles(dimension: Dimension): Record<string, string> {
+  if (dimension === 'phase') return {
+    plan: t('計画', 'Planning'),
+    execute: t('実装', 'Implementation'),
+    test: t('テスト', 'Testing'),
+    audit: t('監査', 'Audit'),
+    advise: t('助言', 'Advice'),
+  }
+  const role = {
+    plan: t('計画', 'Planner'),
+    execute: t('実装', 'Implementer'),
+    check: t('検証', 'Verifier'),
+    advise: t('助言', 'Advisor'),
+  }
+  return {
+    ...role, planner: role.plan, executor: role.execute, tester: role.check, advisor: role.advise,
+    auditor: t('独立検証', 'Independent review'),
+  }
 }
-const roles: Record<string, string> = {
-  plan: '规划',
-  execute: '执行',
-  check: '核查',
-  advise: '建议',
-  planner: '规划员',
-  executor: '执行者',
-  tester: '测试员',
-  advisor: '顾问',
-  auditor: '审计员',
-}
-const format = (x: number) => x.toLocaleString('en-US')
+const format = (x: number) => x.toLocaleString(locale())
 const headline = (x: number) =>
   x < 10_000_000
     ? format(x)
-    : '约 ' + new Intl.NumberFormat('zh-CN', { notation: 'compact', maximumSignificantDigits: 4 }).format(x)
+    : t('約', 'About ') + new Intl.NumberFormat(locale(), { notation: 'compact', maximumSignificantDigits: 4 }).format(x)
 
 // Metric keys are never rendered directly. Private endpoints, unexpected
 // models and free text cannot become a chart label.
 const providers = { codex: 'Codex', claude: 'Claude Code', opencode: 'OpenCode' }
-const families = {
+const families = () => ({
   'gpt-5-codex': 'GPT-5 Codex',
   'gpt-5': 'GPT-5',
   'gpt-4': 'GPT-4',
@@ -40,24 +42,25 @@ const families = {
   gemini: 'Gemini',
   deepseek: 'DeepSeek',
   qwen: 'Qwen',
-  other: '其他',
-  unknown: '未记录',
-}
+  other: t('その他', 'Other'),
+  unknown: t('不明', 'Unknown'),
+})
 
 function measuredGroup(data: Reading, prefix: string, names: Record<string, string>) {
   const bars: Bar[] = []
   for (const [key, title] of Object.entries(names)) {
     const m = data.metrics.get(prefix + '.' + key)
-    if (m?.value != null) bars.push({ title, measured: m.value, measuredPartial: m.state === 'partial' })
+    if (m?.value != null) bars.push({ key, title, measured: m.value, measuredPartial: m.state === 'partial' })
   }
   bars.sort((a, b) => b.measured! - a.measured!)
-  return { bars, lead: bars[0]?.title }
+  return { bars, lead: bars[0]?.key }
 }
 
 function build(dimension: Dimension, data: Reading) {
   const { metrics: m, insights: facts } = data
   const rows = facts?.series?.filter((s) => s.dimension === dimension) ?? []
-  const keys = Object.keys(dimension === 'phase' ? phases : roles)
+  const names = titles(dimension)
+  const keys = Object.keys(names)
   const named = rows.filter((r) => r.label !== 'unclassified')
   const labels =
     dimension === 'phase'
@@ -77,14 +80,15 @@ function build(dimension: Dimension, data: Reading) {
     const estimated = isUnknown || dimension === 'session' ? undefined : m.get('estimated_tokens' + suffix)
     const outcome =
       row.samples && row.successes != null
-        ? row.successes + ' / ' + row.samples + (row.partial ? '（部分）' : '')
+        ? row.successes + ' / ' + row.samples + (row.partial ? t('（一部）', ' (partial)') : '')
         : undefined
     const title = isUnknown
-      ? '未归因'
+      ? t('未分類', 'Unassigned')
       : dimension === 'session'
-        ? '会话 ' + label
-        : (dimension === 'phase' ? phases : roles)[label]
+        ? t('セッション ', 'Session ') + label
+        : names[label]
     return {
+      key: label,
       title,
       ...(dimension !== 'session' && !isUnknown
         ? {
@@ -124,7 +128,7 @@ function build(dimension: Dimension, data: Reading) {
   const high = (k: 'measured' | 'estimate') =>
     bars.filter((b) => (b[k] ?? 0) > 0).sort((a, b) => b[k]! - a[k]!)[0]
   const lead = high('measured') ?? high('estimate')
-  return { bars, unknown, lead: lead?.title }
+  return { bars, unknown, lead: lead?.key }
 }
 
 export function performanceView(data: Reading): View | undefined {
@@ -139,9 +143,9 @@ export function performanceView(data: Reading): View | undefined {
   const tokens = (key: string) => n((fallback ? 'worker.' : '') + key)
   const estimate = m.get('estimated_tokens')
   const primary = measured?.value != null ? measured : estimate
-  const mark = measured?.value != null ? '实测' : estimate?.value != null ? '估算' : '用量未知'
+  const mark = measured?.value != null ? t('実測', 'Measured') : estimate?.value != null ? t('推定', 'Estimated') : t('使用量不明', 'Unknown usage')
   const main = primary?.value
-  const top = phases.bars.find((b) => b.title === phases.lead)
+  const top = phases.bars.find((b) => b.key === phases.lead)
   const topValue = measured?.value != null ? top?.measured : top?.estimate
   const partial = primary?.state === 'partial'
   const attribution = n('unassigned_tokens')
@@ -155,9 +159,9 @@ export function performanceView(data: Reading): View | undefined {
       ? { total, linked, rest }
       : undefined
   const provider = fallback
-    ? { bars: [{ title: 'Codex', measured: fallback.total.value!, measuredPartial: partial }], lead: 'Codex' }
+    ? { bars: [{ key: 'codex', title: 'Codex', measured: fallback.total.value!, measuredPartial: partial }], lead: 'codex' }
     : measuredGroup(data, 'provider', providers)
-  const model = measuredGroup(data, 'model', families)
+  const model = measuredGroup(data, 'model', families())
   const sources: [string, string][] = []
   const history = Object.entries(providers)
     .filter(([key]) => m.get('history.' + key)?.value === 1)
@@ -165,51 +169,57 @@ export function performanceView(data: Reading): View | undefined {
   const hook = m.get('meter.codex')?.value === 1
   const receipts = m.get('meter.receipts')?.value === 1
   const incomplete = m.get('meter.incomplete')?.value === 1
+  const disabled = t('無効', 'Disabled')
+  const workerLabel = t('この計画の Codex 実行', 'Codex workers for this plan')
+  const requests = m.get('requests')?.value
+  const turns = worker ? n('worker.turns') + t(' ターン', worker.turns === 1 ? ' turn' : ' turns') : undefined
   if (history.length || hook || receipts) {
     sources.push(
-      ['会话历史', history.join(' · ') || '未启用'],
-      ['请求计数', hook ? '已选取 Codex 计数' : '未启用'],
-      ['计划回执', receipts ? '已启用' : '未启用'],
+      [t('セッション履歴', 'Session history'), history.join(' · ') || disabled],
+      [t('リクエスト集計', 'Request counts'), hook ? t('Codex の集計を選択済み', 'Codex counts selected') : disabled],
+      [t('計画の実行記録', 'Plan receipts'), receipts ? t('有効', 'Enabled') : disabled],
     )
-    if (incomplete) sources.push(['部分记录未采用', '来源读取不完整或存在冲突'])
+    if (incomplete) sources.push([t('一部の記録を除外', 'Some records excluded'), t('読み取りに失敗した記録や競合があります', 'Some records were unreadable or conflicted')])
   }
   if (worker) {
-    sources.push(['本计划 Codex 执行', n('worker.total_tokens') + ' Token · ' + n('worker.turns') + ' 轮'])
-    sources.push(['范围说明', fallback ? '仅本计划已计量的执行轮次' : '可能与请求计数重叠，单列且不累加'])
+    sources.push([workerLabel, n('worker.total_tokens') + t(' トークン', worker.total.value === 1 ? ' token' : ' tokens') + ' · ' + turns])
+    sources.push([t('集計範囲', 'Scope'), fallback ? t('この計画で計測した実行ターンのみ', 'Only measured worker turns in this plan')
+      : t('リクエスト集計と重複する可能性があるため、合計には加えません', 'Shown separately to avoid counting requests twice')])
   } else if (m.get('meter.worker')?.value === 1) {
-    sources.push(['本计划 Codex 执行', '尚未收到执行用量'])
+    sources.push([workerLabel, t('実行時の使用量はまだ届いていません', 'No worker usage received yet')])
   }
   if (hook && host?.value == null && !history.length)
-    sources.push(['普通会话', '在 Codex /hooks 核对 Pyramid Monitor 的信任状态，等待新请求'])
-  const scope = fallback ? '本计划 Codex 执行实测' : history.length ? '工作树实测' : hook ? 'Codex 请求实测' : '工作树实测'
+    sources.push([t('通常のチャット', 'Regular chats'), t('Codex の /hooks で Pyramid Monitor の信頼設定を確認し、新しいリクエストをお待ちください。', 'Check Pyramid Monitor trust in Codex /hooks and wait for a new request.')])
+  const scope = fallback ? t('この計画の Codex 実測値', 'Measured Codex usage for this plan')
+    : hook && !history.length ? t('Codex リクエストの実測値', 'Measured Codex requests') : t('作業ツリーの実測値', 'Measured worktree usage')
   const lead =
     top && topValue != null && topValue > 0
-      ? top.title + mark + '最多 · ' + headline(topValue)
-      : '暂无可比较的阶段'
+      ? t(top.title + 'の' + mark + '値が最大', 'Highest ' + mark.toLowerCase() + ' usage in ' + top.title) + ' · ' + headline(topValue)
+      : t('比較できる段階はまだありません', 'No comparable phases yet')
   return {
     caption:
       freshness !== 'current'
-        ? '历史用量 · ' + mark
+        ? t('過去の使用量', 'Historical usage') + ' · ' + mark
         : main == null
-          ? '未计量'
-          : (measured?.value == null ? '估算用量' : scope) + (partial ? ' · 部分' : ''),
-    marker: fallback ? n('worker.turns') + ' 轮执行' : m.get('requests')?.value == null ? undefined : n('requests') + ' 次请求',
-    headline: main == null ? 'Token 未知' : headline(main) + ' Token',
+          ? t('未計測', 'Not measured')
+          : (measured?.value == null ? t('推定使用量', 'Estimated usage') : scope) + (partial ? t(' · 一部', ' · Partial') : ''),
+    marker: fallback ? turns : requests == null ? undefined : n('requests') + t(' リクエスト', requests === 1 ? ' request' : ' requests'),
+    headline: main == null ? t('トークン数は不明', 'Unknown token count') : headline(main) + t(' トークン', main === 1 ? ' token' : ' tokens'),
     note: fallback
-      ? '仅统计本计划已计量的执行轮次'
+      ? t('この計画で計測した実行ターンのみを集計しています。', 'Only measured worker turns in this plan are included.')
       : main == null && incomplete
-        ? '来源读取不完整，查看用量来源'
+        ? t('一部の記録を読み取れません。集計元を確認してください。', 'Some records are missing. Check the usage sources.')
         : split
           ? split.linked === 0 && split.total > 0
             ? sources.length && !receipts
-              ? '未启用计划回执，暂不分配到阶段'
-              : '已计量，尚未匹配到当前计划'
+              ? t('計画の実行記録が無効なため、段階別に集計できません。', 'Plan receipts are disabled. No phase breakdown is available.')
+              : t('計測済みですが、現在の計画と照合できていません。', 'Measured usage has no match to this plan yet.')
             : split.total === 0
-              ? '已观测请求的用量为零'
+              ? t('観測したリクエストの使用量はゼロです。', 'Observed requests used zero tokens.')
               : lead
-          : lead + (attribution === '未知' ? '' : ' · 未归因 ' + attribution),
+          : lead + (rest == null ? '' : t(' · 未分類 ', ' · Unassigned ') + attribution),
     emphasis: 'normal',
-    section: '用量分布',
+    section: t('使用量の内訳', 'Usage breakdown'),
     rows: [],
     performance: {
       provider,
@@ -219,62 +229,62 @@ export function performanceView(data: Reading): View | undefined {
       role: build('role', data),
       session: build('session', data),
       hidden: facts?.hiddenSessions,
-      estimated: n('estimated_tokens'),
-      measured: fallback ? n('worker.total_tokens') : n('measured_tokens'),
+      estimated: estimate?.value == null ? undefined : n('estimated_tokens'),
+      measured: measured?.value == null ? undefined : fallback ? n('worker.total_tokens') : n('measured_tokens'),
     },
     disclosures: [
       {
         key: 'sources',
-        title: '用量来源',
-        hint: '查看计量范围',
+        title: t('使用量の集計元', 'Usage sources'),
+        hint: t('集計範囲を確認', 'View scope'),
         lines: [
           ...sources,
           ...(split
             ? ([
-                ['范围', '当前工作树中已观测到的请求'],
-                ['Pyramid', '与当前计划唯一匹配的实测用量'],
-                ['未归因', '普通会话或没有唯一匹配的请求'],
+                [t('対象範囲', 'Scope'), t('現在の作業ツリーで観測したリクエスト', 'Requests observed in this worktree')],
+                ['Pyramid', t('現在の計画にのみ一致する実測値', 'Measured usage matched only to this plan')],
+                [t('未分類', 'Unassigned'), t('通常のチャット、または計画を特定できないリクエスト', 'Regular chats or requests without a unique match')],
               ] as [string, string][])
             : []),
-          [worker ? '请求实测 Token' : '实测 Token', n('measured_tokens')],
-          ['估算 Token', n('estimated_tokens')],
-          ['文档规模', n('document_tokens')],
-          ['未归因实测', attribution],
+          [worker ? t('リクエストの実測トークン', 'Measured request tokens') : t('実測トークン', 'Measured tokens'), n('measured_tokens')],
+          [t('推定トークン', 'Estimated tokens'), n('estimated_tokens')],
+          [t('文書量', 'Document size'), n('document_tokens')],
+          [t('未分類の実測値', 'Unassigned measured usage'), attribution],
           ...(m.has('unassigned_tokens.shared_turn')
-            ? [['共享轮次', n('unassigned_tokens.shared_turn')] as [string, string]]
+            ? [[t('共有ターン', 'Shared turns'), n('unassigned_tokens.shared_turn')] as [string, string]]
             : []),
           ...(m.has('unassigned_tokens.foreign_plan')
-            ? [['其他计划的关联', n('unassigned_tokens.foreign_plan')] as [string, string]]
+            ? [[t('他の計画に関連', 'Linked to other plans'), n('unassigned_tokens.foreign_plan')] as [string, string]]
             : []),
-          ['计量范围', '实测、估算与文档分别统计。未归因已包含在实测中。'],
+          [t('集計方法', 'Counting method'), t('実測値、推定値、文書量は別々に集計します。未分類の実測値は実測合計に含まれます。', 'Measured, estimated and document counts are separate. Measured totals include unassigned usage.')],
         ],
       },
       {
         key: 'tokens',
-        title: fallback ? '本计划执行的输入与输出' : '输入与输出',
-        hint: '缓存与推理',
+        title: fallback ? t('この計画の実行時の入出力', 'Worker input and output for this plan') : t('入力と出力', 'Input and output'),
+        hint: t('キャッシュと推論', 'Cache and reasoning'),
         lines: [
-          ['输入', tokens('input_tokens')],
-          ['其中缓存读取', tokens('cached_input_tokens')],
-          ['输出', tokens('output_tokens')],
-          ['其中推理', tokens('reasoning_output_tokens')],
-          ['口径', '缓存读取计入输入，推理计入输出。未知表示缺少记录。'],
+          [t('入力', 'Input'), tokens('input_tokens')],
+          [t('うちキャッシュ読込', 'Of which cached'), tokens('cached_input_tokens')],
+          [t('出力', 'Output'), tokens('output_tokens')],
+          [t('うち推論', 'Of which reasoning'), tokens('reasoning_output_tokens')],
+          [t('集計方法', 'Counting method'), t('入力はキャッシュ読み込み分を、出力は推論分を含みます。不明は記録がないことを示します。', 'Input includes cache reads. Output includes reasoning. Unknown means the record is missing.')],
         ],
       },
       {
         key: 'sampling',
-        title: '效能与样本',
-        hint: '重试 ' + n('retries'),
+        title: t('効率とサンプル数', 'Performance and samples'),
+        hint: t('再試行 ', 'Retries ') + n('retries'),
         lines: [
-          ['请求', n('requests')],
-          ['对话轮次', n('turns')],
-          ['重试', n('retries')],
-          ['任务', n('usage_tasks')],
-          ['回执', n('receipts')],
-          ['自动检查', n('automated_checks')],
-          ['独立验证', '仅展示明确的角色结果。自动检查不代表模型调用。'],
-          ['模型用时（毫秒）', n('model_ms')],
-          ['任务用时（毫秒）', n('wall_ms')],
+          [t('リクエスト', 'Requests'), n('requests')],
+          [t('会話ターン', 'Chat turns'), n('turns')],
+          [t('再試行', 'Retries'), n('retries')],
+          [t('タスク', 'Tasks'), n('usage_tasks')],
+          [t('実行記録', 'Receipts'), n('receipts')],
+          [t('自動チェック', 'Automated checks'), n('automated_checks')],
+          [t('独立検証', 'Independent review'), t('役割が明示された結果のみを表示します。自動チェックはモデル呼び出しを意味しません。', 'Only explicit role outcomes are shown. An automated check alone does not confirm a model call.')],
+          [t('モデル処理時間（ミリ秒）', 'Model time (ms)'), n('model_ms')],
+          [t('タスク経過時間（ミリ秒）', 'Task time (ms)'), n('wall_ms')],
         ],
       },
     ],

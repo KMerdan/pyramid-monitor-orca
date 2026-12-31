@@ -148,7 +148,7 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   assert.ok(coldStartMs >= 0 && coldStartMs < 5000)
 
   await page.addScriptTag({ content: axe.source })
-  await page.getByRole('heading', { name: '按顺序执行' }).waitFor()
+  await page.getByRole('heading', { name: '順番に実行' }).waitFor()
   assert.equal(await page.locator('#project').textContent(), 'PLAN-001')
   assert.equal(await page.locator('#marker').textContent(), 'RESEARCH-101')
   assert.deepEqual(s.active(), ['wt_a'])
@@ -167,17 +167,17 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   assert.equal(clearedForC, true)
   await s.take('cancel', { request_id: delayedA.id }, peerA1)
   await s.take('unsubscribe', { worktree_id: 'wt_a', subscription_id: 's-a1' }, peerA1)
-  await page.getByRole('heading', { name: '工作树尚未注册' }).waitFor()
+  await page.getByRole('heading', { name: '未登録の作業ツリー' }).waitFor()
   assert.deepEqual(s.active(), [])
   assert.doesNotMatch(await page.locator('body').innerText(), /PLAN-001|RESEARCH-101|wt_|host-|private/)
 
   // Switch to worktree B which has the SAME plan/task IDs (PLAN-001 / RESEARCH-101) but conflict/paused state.
   await page.evaluate(context => window.changeWorkspace({ context }), s.focus(1))
   const peerB = await bindInsights(s, 'wt_b', readingB, 's-b1', 'cb1')
-  await page.getByRole('heading', { name: '先核实交接条件' }).waitFor()
+  await page.getByRole('heading', { name: '引き継ぎ条件を確認' }).waitFor()
   assert.equal(await page.locator('#project').textContent(), 'PLAN-001')
   assert.equal(await page.locator('#marker').textContent(), 'RESEARCH-101')
-  assert.match(await page.locator('#note').textContent(), /写入范围冲突/)
+  assert.match(await page.locator('#note').textContent(), /書き込み範囲が競合/)
   assert.deepEqual(s.active(), ['wt_b'])
 
   // Start a delayed read on B, then return to A (A -> C -> B -> A).
@@ -194,7 +194,7 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   assert.deepEqual(s.active(), [])
 
   const peerA2 = await bindInsights(s, 'wt_a', readingA2, 's-a2', 'ca2')
-  await page.getByRole('heading', { name: '等待任务返回' }).waitFor()
+  await page.getByRole('heading', { name: 'タスクの結果待ち' }).waitFor()
   assert.equal(await page.locator('#project').textContent(), 'PLAN-001')
   assert.equal(await page.locator('#marker').textContent(), 'RESEARCH-101')
   assert.deepEqual(s.active(), ['wt_a'])
@@ -218,8 +218,8 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   }
   await new Promise(r => setTimeout(r, 40))
   assert.equal(await page.locator('#project').textContent(), 'PLAN-001')
-  assert.equal(await page.locator('#headline').textContent(), '等待任务返回')
-  assert.doesNotMatch(await page.locator('body').innerText(), /PLAN-999|TRAP-999|999|写入范围冲突/)
+  assert.equal(await page.locator('#headline').textContent(), 'タスクの結果待ち')
+  assert.doesNotMatch(await page.locator('body').innerText(), /PLAN-999|TRAP-999|999|書き込み範囲が競合/)
 
   // Missed notification recovered via monitor.resync (overflow) -> fresh snapshot + new subscription.
   const updateStart = performance.now()
@@ -236,7 +236,7 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   })
   const resyncSub = await s.take('subscribe', { worktree_id: 'wt_a', after: 'ca3' }, peerA2)
   s.acknowledge(resyncSub, 's-a3')
-  await page.getByRole('heading', { name: '先核实交接条件' }).waitFor()
+  await page.getByRole('heading', { name: '引き継ぎ条件を確認' }).waitFor()
   const resyncLatencyMs = performance.now() - updateStart
   assert.ok(resyncLatencyMs >= 0 && resyncLatencyMs < 5000)
   assert.deepEqual(s.active(), ['wt_a'])
@@ -244,7 +244,7 @@ test('duplicate plan/task IDs across worktrees, unregistered folder, delayed A -
   // Revoke authorization mid-stream (-32002 scope_denied): clears view and stops automatic retry.
   s.hint(peerA2, 'ca4')
   s.fail(await s.take('snapshot', { worktree_id: 'wt_a' }, peerA2), -32002, 'scope_denied')
-  await page.getByRole('heading', { name: 'Monitor 拒绝访问' }).waitFor()
+  await page.getByRole('heading', { name: 'Monitor へのアクセスが拒否されました' }).waitFor()
   assert.deepEqual(s.active(), [])
   assert.equal(await page.locator('#rows dd').count(), 0)
   assert.doesNotMatch(await page.locator('body').innerText(), /PLAN-001|RESEARCH-101|wt_|host-|private/)
@@ -268,7 +268,7 @@ test('5.4 unavailable outage, clean stop with empty routes, expired cursor resyn
   const peer1 = await replyHello(s)
   s.fail(await s.take('snapshot', { worktree_id: 'wt_a' }, peer1), -32006, 'unavailable')
   await initialMount
-  await page.getByRole('heading', { name: 'Monitor 未连接' }).waitFor()
+  await page.getByRole('heading', { name: 'Monitor に未接続' }).waitFor()
   assert.equal(await page.locator('#rows dd').count(), 0)
 
   // Automatic retry succeeds with a 5.4-shaped snapshot: workflow present, coverage & tokens unavailable.
@@ -307,25 +307,25 @@ test('5.4 unavailable outage, clean stop with empty routes, expired cursor resyn
     capabilities: ['snapshot', 'subscribe', 'insights', 'report', 'cancel', 'core54.compat'],
     extensions: { 'core54.compatible': true, 'snapshot.native': false },
   })
-  await page.getByRole('heading', { name: '按顺序执行' }).waitFor()
+  await page.getByRole('heading', { name: '順番に実行' }).waitFor()
 
   // Quality page must show unknown/unconfirmed (never 0% or passed).
   await page.locator('button[data-page="quality"]').click()
-  await page.getByRole('heading', { name: '覆盖率尚未确认' }).waitFor()
+  await page.getByRole('heading', { name: 'カバレッジは未確認' }).waitFor()
   assert.equal(await page.locator('.dial b').textContent(), '—')
-  assert.equal(await page.locator('.tests b').first().textContent(), '未知')
-  assert.doesNotMatch(await page.locator('#live-view').innerText(), /0%|覆盖率检查通过/)
+  assert.equal(await page.locator('.tests b').first().textContent(), '不明')
+  assert.doesNotMatch(await page.locator('#live-view').innerText(), /0%|カバレッジ基準を達成/)
 
-  // Performance page must show Token 未知 (never 0 Token).
+  // Missing token counts must stay unknown instead of defaulting to zero.
   await page.locator('button[data-page="performance"]').click()
-  await page.getByRole('heading', { name: 'Token 未知' }).waitFor()
-  assert.doesNotMatch(await page.locator('#headline').textContent(), /^0 Token/)
+  await page.getByRole('heading', { name: 'トークン数は不明' }).waitFor()
+  assert.doesNotMatch(await page.locator('#headline').textContent(), /^0 トークン/)
   await page.locator('button[data-page="monitor"]').click()
 
   // Simulate daemon clean stop: write empty routes list and stop socket.
   s.publish([])
   await s.stop()
-  await page.getByRole('heading', { name: 'Monitor 未连接' }).waitFor()
+  await page.getByRole('heading', { name: 'Monitor に未接続' }).waitFor()
   assert.deepEqual(s.active(), [])
   assert.equal(await page.locator('#rows dd').count(), 0)
 
@@ -357,7 +357,7 @@ test('5.4 unavailable outage, clean stop with empty routes, expired cursor resyn
     insights: core54Paused.insights,
   })
   s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'c54-2' }, peer3), 's54-2')
-  await page.getByRole('heading', { name: '先核实交接条件' }).waitFor()
+  await page.getByRole('heading', { name: '引き継ぎ条件を確認' }).waitFor()
   assert.deepEqual(s.active(), ['wt_a'])
 
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
@@ -394,12 +394,12 @@ test('stale/unknown freshness, partial metrics, observe coverage/activity proven
   s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'st1' }, peer1), 's-st1')
   const staleView = await staleRead
   assert.equal(staleView.kind, 'snapshot')
-  assert.equal(staleView.freshness, '历史快照')
-  assert.equal(staleView.pages.monitor.headline, '等待确认当前进度')
-  assert.equal(staleView.pages.monitor.rows[0].value, '3（部分）')
-  assert.equal(staleView.pages.monitor.rows[1].value, '未知')
+  assert.equal(staleView.freshness, '過去のスナップショット')
+  assert.equal(staleView.pages.monitor.headline, '進捗を確認中')
+  assert.equal(staleView.pages.monitor.rows[0].value, '3（一部）')
+  assert.equal(staleView.pages.monitor.rows[1].value, '不明')
   assert.equal(staleView.pages.monitor.rows[2].value, '0')
-  assert.equal(staleView.pages.quality.headline, '需要更新覆盖证据')
+  assert.equal(staleView.pages.quality.headline, 'カバレッジの再計測が必要')
   assert.equal(staleView.pages.quality.quality.gate, 'stale')
   assert.doesNotMatch(JSON.stringify(staleView), /core54\.extra_signal/)
 
@@ -424,9 +424,9 @@ test('stale/unknown freshness, partial metrics, observe coverage/activity proven
   s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'uk1' }, peer2), 's-uk1')
   const unknownView = await unknownRead
   assert.equal(unknownView.kind, 'snapshot')
-  assert.equal(unknownView.freshness, '时效未知')
-  assert.equal(unknownView.pages.quality.headline, '覆盖率尚未确认')
-  assert.doesNotMatch(JSON.stringify(unknownView), /来源已变化|已过期/)
+  assert.equal(unknownView.freshness, '更新時点が不明')
+  assert.equal(unknownView.pages.quality.headline, 'カバレッジは未確認')
+  assert.doesNotMatch(JSON.stringify(unknownView), /ソース変更あり|ソースが変更|期限切れ|カバレッジの再計測が必要/)
 
   // 3. Observe-branch snapshot separates coverage gate, current measurement, historical audit and attempt provenance.
   const observeRead = s.host.request('readPanel', null)
@@ -462,20 +462,20 @@ test('stale/unknown freshness, partial metrics, observe coverage/activity proven
   const peer3 = await bindInsights(s, 'wt_a', observeData, 's-obs1', 'obs1')
   const observeView = await observeRead
   assert.equal(observeView.kind, 'snapshot')
-  assert.equal(observeView.pages.quality.headline, '覆盖率未达标')
+  assert.equal(observeView.pages.quality.headline, 'カバレッジ基準に未達')
   assert.equal(observeView.pages.quality.quality.percent, '82%')
   assert.equal(observeView.pages.quality.quality.threshold, '90%')
   assert.deepEqual(observeView.pages.quality.quality.steps, [
-    ['结果返回', '已返回'],
-    ['已实现', '7'],
-    ['独立验证', '已通过'],
-    ['联合验收', '待前置项'],
+    ['結果', '受信済み'],
+    ['実装済み', '7'],
+    ['独立検証', '合格'],
+    ['合同検収', '前提待ち'],
   ])
-  const testerBar = observeView.pages.performance.performance.role.bars.find(b => b.title === '测试员')
+  const testerBar = observeView.pages.performance.performance.role.bars.find(b => b.title === '検証')
   assert.equal(testerBar.attempts, 4)
-  assert.equal(testerBar.success, '1 / 2（部分）')
+  assert.equal(testerBar.success, '1 / 2（一部）')
   assert.equal(testerBar.omitted, 2)
-  assert.ok(observeView.pages.performance.disclosures[2].lines.some(([k, v]) => k === '自动检查' && v === '4'))
+  assert.ok(observeView.pages.performance.disclosures[2].lines.some(([k, v]) => k === '自動チェック' && v === '4'))
 
   // 4. Negative protocol boundary checks: stale+insights, unknown insights field, invalid resume without current sourceCheck.
   const badCases = [
@@ -557,7 +557,7 @@ test('duplicate-ID weekly reports isolate A -> B delayed reply, sanitized copy a
   await s.take('unsubscribe', { worktree_id: 'wt_a', subscription_id: 'sr-a' }, peerA)
   await s.take('cancel', { request_id: inflightReportA.id }, reportPeerA)
   const peerB = await bindInsights(s, 'wt_b', snapB, 'sr-b', 'crb1')
-  await page.getByRole('heading', { name: '等待任务返回' }).waitFor()
+  await page.getByRole('heading', { name: 'タスクの結果待ち' }).waitFor()
 
   await page.locator('button[data-page="report"]').click()
   const reportPeerB = await replyHello(s)
@@ -582,11 +582,11 @@ test('duplicate-ID weekly reports isolate A -> B delayed reply, sanitized copy a
     window: inflightReportB.params.window,
     metrics: wireMetrics(bReportData),
   })
-  await page.getByRole('heading', { name: '交付 6 项任务' }).waitFor()
+  await page.getByRole('heading', { name: '6件のタスクを提出' }).waitFor()
 
   // Copy Markdown: must contain only B's sanitized counts and zero worktree IDs/paths.
   await page.locator('[data-action="copy-markdown"]').click()
-  await page.locator('.report-copy-status').getByText('已复制已脱敏 Markdown', { exact: false }).waitFor()
+  await page.locator('.report-copy-status').getByText('匿名化済み Markdown をコピーしました', { exact: false }).waitFor()
   const copied = await page.evaluate(() => window.__copied)
   assert.equal(copied.length, 1)
   assert.match(copied[0], /\| Observations \| 37 \|/)
@@ -652,32 +652,32 @@ test('320/420 widths, light/dark themes, long labels, reduced motion, keyboard f
       assert.equal(motion.duration, '0s')
 
       // Verify paused long-label view, non-color text labels, keyboard disclosure and no horizontal overflow.
-      await page.getByRole('heading', { name: '先核实交接条件' }).waitFor()
+      await page.getByRole('heading', { name: '引き継ぎ条件を確認' }).waitFor()
       assert.equal(await page.locator('#project').textContent(), longRef)
       const savedSummary = page.locator('details[data-key="monitor-saved"] summary')
       await savedSummary.focus()
       await page.keyboard.press('Enter')
       assert.equal(await savedSummary.evaluate(el => el.parentElement.open && el === document.activeElement), true)
-      assert.match(await page.locator('#disclosures').innerText(), /来源已变化/)
+      assert.match(await page.locator('#disclosures').innerText(), /ソース変更あり/)
       await assertAccessible(page, width, `adapt54-paused-${width}-${theme}`)
 
       // Verify conflict state at both widths and themes.
       reply = conflictLong
       await page.locator('#refresh').click()
-      await page.getByText('写入范围冲突', { exact: false }).first().waitFor()
+      await page.getByText('書き込み範囲が競合', { exact: false }).first().waitFor()
       assert.equal(await page.locator('#focus').getAttribute('data-emphasis'), 'attention')
       await assertAccessible(page, width, `adapt54-conflict-${width}-${theme}`)
 
       // Verify denied / unavailable error states at both widths and themes.
       reply = { kind: 'denied' }
       await page.locator('#refresh').click()
-      await page.getByRole('heading', { name: '无法读取工作区' }).waitFor()
+      await page.getByRole('heading', { name: 'ワークスペースにアクセスできません' }).waitFor()
       assert.equal(await page.locator('nav').isVisible(), false)
       await assertAccessible(page, width, `adapt54-denied-${width}-${theme}`)
 
       reply = { kind: 'unavailable' }
       await page.locator('#refresh').click()
-      await page.getByRole('heading', { name: 'Monitor 未连接' }).waitFor()
+      await page.getByRole('heading', { name: 'Monitor に未接続' }).waitFor()
       await assertAccessible(page, width, `adapt54-unavailable-${width}-${theme}`)
 
       await page.close()

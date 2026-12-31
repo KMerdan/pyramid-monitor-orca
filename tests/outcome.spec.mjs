@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { present } from '../dist/src/presentation.ts'
+import { withLocale } from '../dist/src/i18n.ts'
 import { details } from '../dist/src/insights.ts'
 import { matchingBranch } from '../dist/src/registration.ts'
 import { sample } from '../dev/sample.ts'
@@ -31,11 +32,11 @@ test('normal work stays visible alongside locked dependents', () => {
   const data = sample({ action:'working', blocker:undefined, related:undefined, task:'RESEARCH-101' },
     { holds:0, blocked:3, working:1 })
   const page = present(data).pages.monitor
-  assert.equal(page.headline,'等待任务返回')
+  assert.equal(page.headline,'タスクの結果待ち')
   assert.equal(page.marker,'RESEARCH-101')
-  assert.ok(page.disclosures[0].lines.some(([name,n]) => name==='明确挂起' && n==='0'))
+  assert.ok(page.disclosures[0].lines.some(([name,n]) => name==='明示的な保留' && n==='0'))
   const locked = present(sample({ blocker:'prerequisite', related:undefined })).pages.monitor
-  assert.equal(locked.headline,'检查前置条件')
+  assert.equal(locked.headline,'前提条件を確認')
 })
 
 test('worker only accepts negotiated, current snapshot details', async t => {
@@ -54,8 +55,8 @@ test('worker only accepts negotiated, current snapshot details', async t => {
     assert.equal(view.kind,ok ? 'snapshot':'protocol')
     if (ok) {
       assert.equal(view.project,'PLAN-042')
-      assert.equal(view.pages.monitor.section, '目标 OUTCOME-010')
-      assert.equal(view.pages.monitor.headline,'先完成 API-202')
+      assert.equal(view.pages.monitor.section, '目標 OUTCOME-010')
+      assert.equal(view.pages.monitor.headline,'先に API-202 を完了')
       assert.doesNotMatch(JSON.stringify(view),/private|wt_a|session-1|host-a/)
     }
   }
@@ -94,18 +95,18 @@ test('recommendations, historical handoff, keyboard and live redraw at both widt
   for (const width of [320,420]) {
     await page.setViewportSize({width,height:640})
     for (const [action,blocker,sourceCheck,expected] of [
-      ['paused',undefined,'stale','来源已变化'],['paused',undefined,undefined,'尚未核对'],
-      ['batch','conflict','current','写入范围冲突'],['serial','capacity','current','并发名额已满'],
-      ['working',undefined,'current','等待任务返回'],['complete',undefined,'current','计划已完成'],
-      ['archived',undefined,undefined,'已归档'],
+      ['paused',undefined,'stale','ソース変更あり'],['paused',undefined,undefined,'未確認'],
+      ['batch','conflict','current','書き込み範囲が競合'],['serial','capacity','current','並列実行の上限に達しました'],
+      ['working',undefined,'current','タスクの結果待ち'],['complete',undefined,'current','計画が完了しました'],
+      ['archived',undefined,undefined,'アーカイブ済み'],
     ]) {
       const data=sample({action,blocker,sourceCheck,events:[{kind:'plan.restored',at:initial.asOf}]})
       await emit(data)
       await page.getByText(expected,{exact:false}).first().waitFor()
       assert.equal(await summary.evaluate(e=>e===document.activeElement && e.parentElement.open),true)
       const text=await page.locator('body').innerText()
-      assert.match(text,/保存的下一步/)
-      assert.match(text,/执行者/)
+      assert.match(text,/保存された次の作業/)
+      assert.match(text,/許可された役割\s*実装/)
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)
       if (process.env.SCREENSHOTS && ['paused','batch','complete'].includes(action)){
         mkdirSync(process.env.SCREENSHOTS,{recursive:true})
@@ -116,6 +117,21 @@ test('recommendations, historical handoff, keyboard and live redraw at both widt
   const stale={...sample(),freshness:'stale',insights:undefined}
   await emit(stale)
   assert.equal(await page.locator('details').count(),0)
-  assert.doesNotMatch(await page.locator('body').innerText(),/CHECK-203|API-202|授权角色/)
+  assert.doesNotMatch(await page.locator('body').innerText(),/CHECK-203|API-202|許可された役割/)
   assert.ok(requests.every(n=>['readPanel','followPanel'].includes(n)))
+})
+
+test('outcome labels, UTC history and role names use the language for this request', () => {
+  const data = sample()
+  const en = withLocale('en', () => present(data)).pages.monitor
+  assert.equal(en.headline, 'Complete API-202 first')
+  assert.equal(en.section, 'Goal OUTCOME-010')
+  const handoff = en.disclosures.find(d => d.key === 'saved')
+  assert.ok(handoff.lines.some(([label, value]) => label === 'Authorized role' && value === 'Implementer'))
+  assert.match(handoff.lines.find(([label]) => label === 'Deadline · UTC')[1], /2026.*12:00/)
+  const history = en.disclosures.find(d => d.key === 'history')
+  assert.match(history.lines[0][0], /14:32/)
+  assert.equal(history.lines[0][1], 'Task blocked · CHECK-203')
+  assert.doesNotMatch(JSON.stringify(en), /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u)
+  assert.equal(present(data).pages.monitor.headline, '先に API-202 を完了')
 })

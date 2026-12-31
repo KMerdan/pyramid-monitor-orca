@@ -35,7 +35,7 @@ body {
   padding: 12px clamp(14px, 4.4vw, 24px);
   background: var(--base);
   color: var(--ink);
-  font: 14px/1.5 var(--orca-font-family, -apple-system, BlinkMacSystemFont, 'PingFang SC', system-ui, sans-serif);
+  font: 14px/1.5 var(--orca-font-family, -apple-system, BlinkMacSystemFont, 'Hiragino Sans', system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   overflow-wrap: anywhere;
@@ -78,7 +78,14 @@ button {
 }
 button:hover { background: var(--hover); color: var(--ink) }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
-#refresh { width: 34px }
+header strong { margin-inline-end: auto }
+#refresh { width: 34px; flex: none }
+@media (max-width: 305px) {
+  header { gap: 3px }
+  header strong { font-size: 14px; gap: 4px }
+  header strong svg { width: 20px }
+  #refresh { width: 28px }
+}
 #empty {
   display: grid;
   justify-items: center;
@@ -268,6 +275,10 @@ footer { margin-top: 0 }
 .tests b, .checks b { display: block; margin-top: 3px; font-weight: 650 }
 .tests b { font-family: var(--num); font-size: 17px }
 .checks b { font-size: 13px }
+@media (max-width: 405px) {
+  .checks:lang(en) { display: grid; grid-template-columns: repeat(2, 1fr); row-gap: 10px }
+  .checks:lang(en) > div:nth-child(odd) { border-left: 0 }
+}
 .tests div:first-child b { color: var(--aqua) }
 .tests div:nth-child(2) b { color: var(--amber) }
 #quality-visual:empty { display: none }
@@ -294,7 +305,9 @@ footer { margin-top: 0 }
   border-radius: 10px;
   gap: 4px;
 }
-.axes button, .bar-keys button { flex: 1; min-width: 0 }
+.axes { flex-wrap: wrap }
+.axes button { flex: 1 0 auto; white-space: nowrap; padding-inline: 3px }
+.bar-keys button { flex: 1; min-width: 0; overflow-wrap: anywhere }
 .axes button[aria-pressed="true"], .modes button[aria-pressed="true"] {
   background: var(--raised);
   color: var(--ink);
@@ -463,3 +476,31 @@ footer { margin-top: 0 }
 .report-list dd { font-weight: 600; text-align: end }
 .report-disclosures { margin-top: 2px }
 .report-state .report-action { margin-top: 10px }
+
+/* Both layouts share the language control. Leave room for longer tab names. */
+header [data-language] {
+  flex: none;
+  min-width: 35px;
+  min-height: 28px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--soft);
+}
+nav:lang(en) {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: stretch;
+  gap: 3px;
+}
+nav:lang(en) button { padding-inline: 2px; gap: 3px }
+@media (max-width: 420px) {
+  nav:lang(en) button { flex-direction: column; font-size: 12px; padding-block: 6px }
+}
+@media (max-width: 282px) {
+  nav:lang(en) { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  nav:lang(en) button { flex-direction: row }
+}

@@ -7,6 +7,7 @@ import { service } from './service.mjs'
 import { response } from '../dist/src/protocol.ts'
 import { present } from '../dist/src/presentation.ts'
 import { next } from '../dist/src/workflow.ts'
+import { withLocale } from '../dist/src/i18n.ts'
 
 const task = {
   id: 'TASK-1',
@@ -79,7 +80,7 @@ test('typed plan rejects mixed data and preserves omitted definitions, trace, hi
   assert.equal(planView.monitor.qa.judged, 1)
   assert.equal(planView.monitor.workTime.medianMs, 120000)
   assert.equal(planView.attempts, 2)
-  assert.equal(next({ ...planView, lifecycle: 'paused' })[0][2], '计划已暂停')
+  assert.equal(next({ ...planView, lifecycle: 'paused' })[0][2], '計画は一時停止中です')
   assert.throws(() => parse({ ...wire, freshness: 'stale' }))
   assert.throws(() => parse({ ...wire, plan_omitted: 'size' }))
   for (const node of [
@@ -159,8 +160,8 @@ test('reports stay distinct from the gate and reject unbound or unsafe samples',
       },
     }),
   ).plan
-  assert.match(partial.usage, /部分.*7/)
-  assert.match(partial.usageNote, /Codex.*3 份计划回执.*部分/)
+  assert.match(partial.usage, /一部.*7/)
+  assert.match(partial.usageNote, /Codex.*計画の実行記録を 3 件.*一部/)
 })
 
 test('measurement negotiation works separately from legacy detail requests', async (t) => {
@@ -221,7 +222,7 @@ test('explicit detail negotiation, cursor-bound inspection and late workspace re
   assert.equal(await pending, null)
 })
 
-test('interactive tiers, escaped task detail, role charts and navigation survive theme and width changes', async (t) => {
+test('interactive tiers, escaped task detail, role charts and navigation survive language, theme and width changes', async (t) => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
   const page = await browser.newPage({
@@ -236,11 +237,17 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
     if (method === 'followPanel')
       return new Promise((resolve) => signal.addEventListener('abort', () => resolve({ kind: 'restart' })))
     if (method === 'inspectPlan') return null
-    return present(parse(observed))
+    return withLocale(input?.language ?? 'ja', () => present(parse(observed)))
   })
   const loc = (s) => page.locator(s)
   const click = (s) => loc(s).first().click()
   const back = () => page.keyboard.press('Escape')
+  const switchLanguage = async (lang) => {
+    const name = lang === 'en' ? '英語に切り替える' : 'Switch to Japanese'
+    await page.getByRole('button', { name }).click()
+    await loc('html[lang=' + lang + '] #plan button[data-language]').waitFor()
+  }
+  assert.equal(await loc('html').getAttribute('lang'), 'ja')
   await page.addScriptTag({ content: axe.source })
   async function accessible() {
     const issues = await page.evaluate(async () =>
@@ -268,21 +275,27 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   assert.equal(await loc('[data-filter=ok]').getAttribute('aria-pressed'), 'true')
   await back()
   await click('[data-page=quality]')
-  assert.match(await loc('.content').innerText(), /通过\s*17\s*失败\s*2\s*跳过\s*1/s)
-  assert.match(await loc('.report-run').innerText(), /变更行覆盖率.*75%/s)
+  assert.match(await loc('.content').innerText(), /成功\s*17\s*失敗\s*2\s*スキップ\s*1/s)
+  assert.match(await loc('.report-run').innerText(), /変更行カバレッジ.*75%/s)
   await click('.measured-lines summary')
   assert.match(await loc('.measured-lines code').textContent(), /<span>/)
   await click('.test-log summary')
   assert.equal(await loc('.test-log tbody tr').count(), 2)
   await accessible()
   await click('.test-log button')
-  assert.match(await loc('.content').innerText(), /历史测试记录/)
+  assert.match(await loc('.content').innerText(), /テスト履歴/)
+  await switchLanguage('en')
+  assert.match(await loc('.content').innerText(), /Test history/)
+  assert.equal(await loc('.headline h2').textContent(), task.title)
+  assert.equal(await loc('img').count(), 0)
+  await switchLanguage('ja')
+  assert.match(await loc('.content').innerText(), /テスト履歴/)
   await back()
   await click('[data-page=performance]')
   assert.equal(await loc('.crew button svg').count(), 5)
   await accessible()
   await click('[data-persona=execute]')
-  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '実装')
   const plot = loc('.chart svg')
   const before = await plot.getAttribute('aria-valuenow')
   await plot.press('ArrowLeft')
@@ -298,7 +311,7 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   await page.keyboard.press('ArrowRight')
   await loc('[data-persona=check][aria-pressed=true]').waitFor()
   assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'bar2')
-  await click('[data-key=数据]')
+  await click('[data-key=data]')
   await click('.data-list button')
   await loc('[data-persona=plan][aria-pressed=true]').waitFor()
   await click('[data-persona=advise]')
@@ -307,7 +320,20 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 245, height: 800 })
   await accessible()
+  await click('[data-key=data]')
+  assert.equal(await loc('[data-key=data]').innerText(), 'データ')
+  await switchLanguage('en')
+  assert.deepEqual(await loc('.crew button').allInnerTexts(), ['Plan', 'Build', 'Verify', 'Advise', 'Review'])
+  assert.deepEqual(await loc('.crew button').evaluateAll(items => items.map(item => item.title)), [
+    'Planner', 'Implementer', 'Verifier', 'Advisor', 'Independent review',
+  ])
+  assert.equal(await loc('[data-key=data]').innerText(), 'Data')
+  assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('[data-key=data]').getAttribute('aria-pressed'), 'true')
+  await accessible()
   await click('[data-nav="quality:gaps"]')
+  assert.match(await loc('.content').innerText(), /Passed\s*17\s*Failed\s*2\s*Skipped\s*1/s)
+  assert.match(await loc('.report-run').innerText(), /Changed-line coverage.*75%/s)
   await back()
   assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(errors, [])
@@ -334,7 +360,7 @@ test('refresh keeps the current tab, chart choices and valid return path but nev
   const refresh = async (graph, changes = {}) => {
     full = { ...full, plan: { ...full.plan, graph, ...changes } }
     await click('[data-nav=refresh]')
-    await loc('.foot').getByText('图 v' + graph, { exact: false }).waitFor()
+    await loc('.foot').getByText('グラフ v' + graph, { exact: false }).waitFor()
   }
   await click('[data-page=quality]')
   await click('[data-filter=gaps]')
@@ -348,7 +374,7 @@ test('refresh keeps the current tab, chart choices and valid return path but nev
   await click('[data-key="2D"]')
   await refresh(5, { revision: 2 })
   assert.equal(await loc('[data-persona=execute]').getAttribute('aria-pressed'), 'true')
-  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '実装')
   assert.equal(await loc('[data-key="2D"]').getAttribute('aria-pressed'), 'true')
   await click('[data-key=session]')
   await refresh(6)
@@ -357,10 +383,10 @@ test('refresh keeps the current tab, chart choices and valid return path but nev
   await click('.stat[data-level=implemented]')
   await click('[data-filter=ok]')
   await click('.metric .rows button')
-  await loc('.inspect-status').getByText('暂时无法核对', { exact: false }).waitFor()
+  await loc('.inspect-status').getByText('最新の記録を確認できません', { exact: false }).waitFor()
   const definitions = full.plan.definitions.map(d => ({ ...d, criteria: ['Updated condition'] }))
   await refresh(7, { definitions })
-  await loc('.inspect-status').getByText('暂时无法核对', { exact: false }).waitFor()
+  await loc('.inspect-status').getByText('最新の記録を確認できません', { exact: false }).waitFor()
   assert.equal(inspections, 2)
   assert.match(await loc('.content').innerText(), /Updated condition/)
   assert.doesNotMatch(await page.locator('body').textContent(), /Required result/)
@@ -443,7 +469,7 @@ test('resync keeps only navigation for the same plan and clears it on a workspac
   await send(stale)
   await send(full)
   await loc('[data-persona=execute][aria-pressed=true]').waitFor()
-  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '実装')
   await loc('#plan [data-page=monitor]').click()
   await loc('.stat[data-level=implemented]').click()
   await loc('[data-filter=ok]').click()
@@ -476,18 +502,18 @@ test('worker-only measurements stay scoped and never duplicate the host ledger',
   }
   const alone = present(parse({ ...wire, metrics: { ...subtotal, estimated_tokens: known(900) } }))
   assert.equal(alone.plan.usage, '本体 · 1,234')
-  assert.match(alone.plan.usageNote, /2 轮.*1,234.*含缓存 700.*含推理 12.*\/hooks/)
+  assert.match(alone.plan.usageNote, /2 ターン.*1,234.*キャッシュ 700 を含む.*推論 12 を含む.*\/hooks/)
   const page = alone.pages.performance
-  assert.equal(page.headline, '1,234 Token')
+  assert.equal(page.headline, '1,234 トークン')
   assert.equal(page.performance.measured, '1,234')
   assert.equal(page.performance.split, undefined)
   assert.equal(page.performance.provider.bars[0].measured, 1234)
   assert.equal(page.disclosures[1].lines[0][1], '1,100')
   const both = present(parse({ ...wire, metrics: { ...wire.metrics, ...subtotal } }))
   assert.equal(both.plan.usage, '150')
-  assert.match(both.plan.usageNote, /可能重叠/)
-  assert.equal(both.pages.performance.headline, '150 Token')
-  assert.equal(both.pages.performance.disclosures[1].lines[0][1], '未知')
+  assert.match(both.plan.usageNote, /重複する可能性/)
+  assert.equal(both.pages.performance.headline, '150 トークン')
+  assert.equal(both.pages.performance.disclosures[1].lines[0][1], '不明')
   assert.equal(present(parse({ ...wire, metrics: { ...subtotal, 'worker.turns': known(0) } })).plan.usage, undefined)
   assert.equal(present(parse({ ...wire, metrics: { ...subtotal, 'worker.total_tokens': known(1233) } })).plan.usage, undefined)
 })

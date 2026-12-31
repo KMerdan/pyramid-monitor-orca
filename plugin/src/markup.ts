@@ -1,3 +1,4 @@
+import { locale } from './i18n.ts'
 import { icon } from './art.ts'
 
 // All dynamic values, including plan titles, paths and model-authored text,
@@ -44,11 +45,11 @@ export const pathLabel = (path: string, common = false) =>
   html`<div class="path ${common ? 'common' : ''}">${glyph('file')}<code>${path}</code></div>`
 export const facts = (values: [string, string | number][]) =>
   html`<div>${values.map(([k, v]) => html`<div class="kv"><span>${k}</span><b>${v}</b></div>`)}</div>`
-export const plural = (n: number) => n.toLocaleString('zh-CN')
+export const plural = (n: number) => n.toLocaleString(locale())
 export const time = (at: string | number, full = false) =>
-  new Date(at).toLocaleString('zh-CN', {
+  new Date(at).toLocaleString(locale(), {
     ...(full ? { month: 'short', day: 'numeric' } : {}),
-    hour12: false,
+    hourCycle: 'h23',
     hour: '2-digit',
     minute: '2-digit',
   })

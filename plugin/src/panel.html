@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="ja">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -20,7 +20,8 @@
         </svg>
         Pyramid Monitor
       </strong>
-      <button id="refresh" aria-label="刷新工作区" title="刷新工作区">
+      <button type="button" data-language title="英語に切り替える" aria-label="英語に切り替える"><span lang="en">EN</span></button>
+      <button id="refresh" aria-label="ワークスペースを更新" title="ワークスペースを更新">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
           <path d="M20 7V3m0 4h-4M4 17v4m0-4h4M20 7a9 9 0 0 0-16 2m0 8a9 9 0 0 0 16-2"/>
         </svg>
@@ -29,32 +30,32 @@
     <main id="panel" aria-busy="true">
       <section id="empty">
         <div class="prism" aria-hidden="true"></div>
-        <h1 id="message">正在读取工作区…</h1>
+        <h1 id="message">ワークスペースを読み込み中…</h1>
         <p id="recovery"></p>
       </section>
       <div id="dashboard" hidden>
-        <nav aria-label="项目监控">
+        <nav aria-label="プロジェクトのモニタリング">
           <button data-page="monitor">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="m12 2 10 18H2L12 2Zm-4.5 8H16m-11.5 5h15"/>
-            </svg>监控
+            </svg>概要
           </button>
           <button data-page="quality">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 2.5a17 17 0 0 0 8.5 3v6.4c0 4.6-4 7.4-8.5 9.6-4.5-2.2-8.5-5-8.5-9.6V5.5a17 17 0 0 0 8.5-3Z"/>
               <path d="m8 12 3 3 5-6"/>
-            </svg>质量
+            </svg>品質
           </button>
           <button data-page="performance">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M4 20V10m8 10V4m8 16v-6"/>
-            </svg>效能
+            </svg>効率
           </button>
           <button data-page="report">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <rect x="4" y="5" width="16" height="15" rx="2"/>
               <path d="M8 3v4m8-4v4M4 10h16"/>
-            </svg>周报
+            </svg>週報
           </button>
         </nav>
         <div class="scope">
@@ -81,7 +82,7 @@
           </section>
           <div id="disclosures"></div>
         </div>
-        <section id="report-view" aria-label="历史周报" hidden></section>
+        <section id="report-view" aria-label="過去の週報" hidden></section>
         <footer>
           <span id="live"></span><span id="observed"></span>
         </footer>

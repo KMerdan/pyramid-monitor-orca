@@ -1,3 +1,4 @@
+import { locale, t } from './i18n.ts'
 import { parseInstant, type Metric, type ReportReading, type ReportWindow } from './protocol.ts'
 import type { Disclosure, EarlierHistory, ReportSection, WeeklyReport } from './view.ts'
 
@@ -328,39 +329,81 @@ export function renderWeeklyMarkdown(doc: WeeklyReportDocument): string {
   return out.join('')
 }
 
-const reasonLabels: Record<string, string> = {
-  unsupported: '不支持',
-  not_collected: '未采集',
-  no_evidence: '无记录',
-  ambiguous: '存在歧义',
-  incomplete: '不完整',
-  conflict: '存在冲突',
+function reasonLabel(reason?: string) {
+  switch (reason) {
+    case 'unsupported': return t('未対応', 'unsupported')
+    case 'no_evidence': return t('記録なし', 'no records')
+    case 'ambiguous': return t('特定できません', 'ambiguous')
+    case 'incomplete': return t('データ不足', 'incomplete data')
+    case 'conflict': return t('記録が一致しません', 'conflicting records')
+    default: return t('未収集', 'not collected')
+  }
+}
+
+function qualify(value: string, metric: Metric) {
+  return metric.state === 'partial' ? t(`${value}（一部）`, `${value} (partial)`) : value
 }
 
 function displayMetric(doc: WeeklyReportDocument, key: string): string {
   const q = doc.metrics[key]
   if (!q || q.value === null) {
-    const why = q?.reason ? reasonLabels[q.reason] ?? q.reason : '未采集'
-    return `未知（${why}）`
+    const why = reasonLabel(q?.reason)
+    return t(`不明（${why}）`, `Unknown (${why})`)
   }
-  const formatted = q.value.toLocaleString('en-US')
-  return q.state === 'partial' ? `${formatted}（部分）` : formatted
+  return qualify(q.value.toLocaleString(locale()), q)
 }
 
 function displayBasisPoints(doc: WeeklyReportDocument, key: string): string {
   const q = doc.metrics[key]
   if (!q || q.value === null) return displayMetric(doc, key)
-  const pct = Number((q.value / 100).toFixed(2)) + '%'
-  return q.state === 'partial' ? `${pct}（部分）` : pct
+  return qualify(Number((q.value / 100).toFixed(2)) + '%', q)
+}
+
+function yesNo(flag: boolean) {
+  return flag ? t('はい', 'Yes') : t('いいえ', 'No')
 }
 
 function displayFlag(doc: WeeklyReportDocument, key: string): string {
   const q = doc.metrics[key]
   if (!q || q.value === null) return displayMetric(doc, key)
-  return q.value === 1 ? '是' : '否'
+  return yesNo(q.value === 1)
 }
 
-const freshnessLabels = { current: '当前观测', stale: '过期观测', unknown: '时效未知' } as const
+function freshnessLabel(freshness: WeeklyReportDocument['freshness']) {
+  if (freshness === 'current') return t('最新', 'Current')
+  if (freshness === 'stale') return t('期限切れ', 'Out of date')
+  return t('鮮度不明', 'Freshness unknown')
+}
+
+function searchMessage(search: ActiveSearchMeta) {
+  const n = search.searched
+  const weeks = `${n} ${n === 1 ? 'week' : 'weeks'}`
+  if (search.found) {
+    return t(`${n}週間を確認し、直近で活動があった週を表示しています。`,
+      `Showing the latest active week after checking ${weeks}.`)
+  }
+  if (search.earlier === 'none') {
+    return t(`${n}週間を確認しました。それより前の記録はありません。`,
+      `Checked ${weeks}. There are no earlier records.`)
+  }
+  const earlier = search.earlier === 'confirmed'
+    ? t('さらに前の記録があります。', 'Earlier records exist.')
+    : t('さらに前の記録があるかは未確認です。', 'Earlier records may exist.')
+  return t(`検索上限の${n}週間に活動はありません。${earlier}さらにさかのぼるか、開始日を指定してください。`,
+    `No activity in the ${weeks} checked. ${earlier} Search further back or select a start date.`)
+}
+
+function reportHeadline(doc: WeeklyReportDocument) {
+  const delivered = doc.metrics['activity.delivered']
+  if (delivered.value !== null) {
+    const n = delivered.value.toLocaleString(locale())
+    return qualify(t(`${n}件のタスクを提出`, `${n} ${delivered.value === 1 ? 'task' : 'tasks'} delivered`), delivered)
+  }
+  const events = doc.metrics.events
+  if (events.value === null) return t('イベント数は不明です', 'Event count unknown')
+  const n = events.value.toLocaleString(locale())
+  return qualify(t(`${n}件のイベントを記録`, `${n} ${events.value === 1 ? 'event' : 'events'} recorded`), events)
+}
 
 export function presentReport(reading: ReportReading, search?: ActiveSearchMeta): WeeklyReport {
   const doc = buildWeeklyReport(reading)
@@ -369,140 +412,141 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
   const cutShort = doc.metrics['window.cut_short'].state === 'known' && doc.metrics['window.cut_short'].value === 1
   const startsLate = doc.metrics['history.starts_late'].state === 'known' && doc.metrics['history.starts_late'].value === 1
   const earlierHistory = earlierHistoryState(doc.metrics['history.before_start'])
-  const eventsCount = doc.metrics.events.value ?? 0
-  const delivered = doc.metrics['activity.delivered'].value
   const blocked = doc.metrics['activity.blocked'].value ?? 0
   const reworked = doc.metrics['activity.reworked'].value ?? 0
   const tests: ReportSection[] = []
   const failures: string[] = []
-  for (const [prefix, name] of [['qa', 'CI 测试'], ['core_qa', '门槛关联测试'], ['measured_qa', '独立测试']]) {
+  for (const [prefix, name] of [
+    ['qa', t('CI テスト', 'CI tests')],
+    ['core_qa', t('カバレッジゲートのテスト', 'Coverage gate tests')],
+    ['measured_qa', t('独立テスト', 'Independent tests')],
+  ]) {
     const result = (key: string) => d(prefix + '.' + key)
     if (doc.metrics[prefix + '.attempts']?.value == null && doc.metrics[prefix + '.failed']?.value == null) continue
     const independent = prefix === 'measured_qa'
     const rows: [string, string][] = []
-    if (independent) rows.push(['运行 / 观测到的尝试', result('runs') + ' / ' + result('attempts')])
-    else rows.push(['测试尝试', result('attempts')])
-    rows.push([independent ? '各运行末次通过 / 失败 / 跳过' : '通过 / 失败 / 跳过',
+    if (independent) rows.push([t('実行数 / 記録された試行数', 'Runs / observed attempts'), result('runs') + ' / ' + result('attempts')])
+    else rows.push([t('試行回数', 'Test attempts'), result('attempts')])
+    rows.push([independent
+      ? t('各実行の最終結果（成功 / 失敗 / スキップ）', 'Last attempt per run (passed / failed / skipped)')
+      : t('成功 / 失敗 / スキップ', 'Passed / failed / skipped'),
       ['passed', 'failed', 'skipped'].map(result).join(' / ')])
-    tests.push({ title: independent ? '独立测试 · 不计入验收' : name, rows })
-    if ((doc.metrics[prefix + '.failed'].value ?? 0) > 0) failures.push(name + '失败 ' + result('failed'))
+    tests.push({ title: independent ? t('独立テスト（受け入れ判定の対象外）', 'Independent tests · Excluded from acceptance') : name, rows })
+    if ((doc.metrics[prefix + '.failed'].value ?? 0) > 0) {
+      failures.push(t(`${name}の失敗 ${result('failed')}`, `${name} failed ${result('failed')}`))
+    }
   }
   const auditFailed = doc.metrics['audit.failed'].value ?? 0
 
-  let searchNotice: string | undefined
-  let continueActiveStart: string | undefined
-  if (search) {
-    if (search.found) {
-      searchNotice = `已定位到最近活跃周（共检查 ${search.searched} 周）`
-    } else if (search.earlier === 'none') {
-      searchNotice = `已确认更早无已记录事件（已检查 ${search.searched} 周）`
-    } else if (search.earlier === 'confirmed') {
-      searchNotice = `已达单次回查上限（${search.searched} 周无活动），已确认更早仍有历史记录，可继续向前查找或手动选择日期`
-      continueActiveStart = search.continueStart
-    } else {
-      searchNotice = `已达单次回查上限（${search.searched} 周无活动），更早历史是否存在尚未确认，可继续向前查找或手动选择日期`
-      continueActiveStart = search.continueStart
-    }
-  }
+  const searchNotice = search && searchMessage(search)
+  const continueActiveStart = search && !search.found && search.earlier !== 'none' ? search.continueStart : undefined
 
-  let caption = '历史周报'
-  let headline = `已记录 ${eventsCount.toLocaleString('en-US')} 条事件`
-  let note = '按所选时区自然日统计区间活动，与实时状态独立。'
+  let caption = t('週報', 'Weekly')
+  let headline = reportHeadline(doc)
+  let note = t('選択したタイムゾーンの日付で集計しています。現在の状態とは別に表示します。',
+    'Activity follows the selected time zone. Live status is shown separately.')
   let emphasis: 'normal' | 'attention' = 'normal'
 
   if (doc.empty) {
-    caption = '历史周报 · 空周'
-    headline = '本周无历史记录'
+    caption = t('週報 · 記録なし', 'Weekly · No records')
+    headline = t('この週の記録はありません', 'No records this week')
     note = earlierHistory === 'confirmed'
-      ? '该区间没有观测记录，已确认区间之前存在历史数据，可点击「最近活跃周」定位。'
+      ? t('この期間より前の記録があります。「直近の活動週」で確認できます。',
+        'Earlier records are available. Select “Last active week” to find them.')
       : earlierHistory === 'none'
-        ? '该区间没有观测记录，且已确认更早无已记录事件。'
-        : '该区间没有观测记录，更早是否存在历史记录尚未确认。'
-    emphasis = 'normal'
+        ? t('この期間より前の記録もありません。', 'There are no earlier records either.')
+        : t('この期間より前の記録があるかは未確認です。', 'Earlier records may exist.')
   } else if (doc.incomplete) {
-    caption = '历史周报 · 部分数据'
-    headline = delivered == null ? `区间观测 ${eventsCount.toLocaleString('en-US')} 条` : `交付 ${d('activity.delivered')} 项任务`
+    caption = t('週報 · 一部のデータのみ', 'Weekly · Partial data')
     const reasons: string[] = []
-    if (cutShort) reasons.push('截止时刻早于区间结束')
-    if (startsLate) reasons.push('可用历史晚于区间起点')
-    if (doc.freshness !== 'current') reasons.push('状态观测非当前')
-    if (doc.metrics['usage.measured_tokens'].state !== 'known') reasons.push('用量记录不完整')
-    note = reasons.length ? `部分证据缺失：${reasons.join('；')}。` : '部分证据未采集或存在缺口，数值按服务端状态标注。'
+    if (cutShort) reasons.push(t('集計時点で対象期間が終了していません。', 'The cutoff falls before the end of the period.'))
+    if (startsLate) reasons.push(t('記録は期間の途中からです。', 'Records start partway through the period.'))
+    if (doc.freshness !== 'current') reasons.push(t('最新の状態は未確認です。', 'Current status is unconfirmed.'))
+    if (doc.metrics['usage.measured_tokens'].state !== 'known') reasons.push(t('使用量の記録が不完全です。', 'Usage records are incomplete.'))
+    note = reasons.length ? reasons.join(t('', ' ')) : t('一部の記録が不足しています。各項目の注記をご確認ください。',
+      'Some records are missing. See the notes in each section.')
     emphasis = 'attention'
-  } else {
-    headline = delivered == null ? `区间观测 ${eventsCount.toLocaleString('en-US')} 条` : `交付 ${d('activity.delivered')} 项任务`
-    if (blocked > 0 || reworked > 0 || failures.length || auditFailed > 0) {
-      emphasis = 'attention'
-      note = [`阻塞 ${d('activity.blocked')}`, `返工 ${d('activity.reworked')}`, ...failures, `审计失败 ${d('audit.failed')}`].join(' · ')
-    }
+  } else if (blocked > 0 || reworked > 0 || failures.length || auditFailed > 0) {
+    emphasis = 'attention'
+    note = [
+      t('ブロック', 'Blocks') + ' ' + d('activity.blocked'),
+      t('手戻り', 'Rework') + ' ' + d('activity.reworked'),
+      ...failures,
+      t('監査の失敗', 'Failed audits') + ' ' + d('audit.failed'),
+    ].join(' · ')
   }
 
   const activity: ReportSection[] = [
     {
-      title: '交付与活动',
+      title: t('提出と活動', 'Delivery and activity'),
       rows: [
-        ['全部来源的区间事件', d('events')],
-        ['触及任务（去重）', d('activity.tasks')],
-        ['已交付任务（去重）', d('activity.delivered')],
-        ['实现提交次数', d('activity.submissions')],
+        [t('全ソースのイベント', 'Events from all sources'), d('events')],
+        [t('作業したタスク（重複なし）', 'Distinct tasks touched'), d('activity.tasks')],
+        [t('提出したタスク（重複なし）', 'Distinct tasks delivered'), d('activity.delivered')],
+        [t('実装の提出回数', 'Implementation submissions'), d('activity.submissions')],
       ],
     },
     {
-      title: '风险与返工',
+      title: t('リスクと手戻り', 'Risk and rework'),
       rows: [
-        ['阻塞事件', d('activity.blocked')],
-        ['重新打开次数', d('activity.reopened')],
-        ['提交后返工任务', d('activity.reworked')],
-        ['重新规划 / 恢复', `${d('activity.replans')} / ${d('activity.restores')}`],
+        [t('ブロックの発生回数', 'Block events'), d('activity.blocked')],
+        [t('再オープン回数', 'Reopens'), d('activity.reopened')],
+        [t('提出後に手戻りが発生したタスク', 'Tasks reworked after submission'), d('activity.reworked')],
+        [t('再計画 / 復元', 'Replans / restores'), `${d('activity.replans')} / ${d('activity.restores')}`],
       ],
     },
     ...tests,
     {
-      title: 'QA 与历史审计',
+      title: t('QA と監査履歴', 'QA and audit history'),
       rows: [
-        ...(!tests.length ? [['测试报告', '本周未采集'] as [string, string]] : []),
-        ['审计通过 / 失败 / 待定', `${d('audit.passed')} / ${d('audit.failed')} / ${d('audit.pending')}`],
+        ...(!tests.length ? [[t('テストレポート', 'Test reports'), t('この週は未収集', 'None collected this week')] as [string, string]] : []),
+        [t('監査の合格 / 不合格 / 保留', 'Audits passed / failed / pending'), `${d('audit.passed')} / ${d('audit.failed')} / ${d('audit.pending')}`],
       ],
     },
     {
-      title: 'Token 完整度与区间用量',
+      title: t('期間中のトークン使用量', 'Token usage for the period'),
       rows: [
-        ['实测 Token', d('usage.measured_tokens')],
-        ['估算 Token', d('usage.estimated_tokens')],
-        ['文档 Token', d('usage.document_tokens')],
-        ['未归因实测 Token', d('usage.unassigned_tokens')],
-        ['请求 / 轮次 / 重试', `${d('usage.requests')} / ${d('usage.turns')} / ${d('usage.retries')}`],
+        [t('実測トークン', 'Measured tokens'), d('usage.measured_tokens')],
+        [t('推定トークン', 'Estimated tokens'), d('usage.estimated_tokens')],
+        [t('文書のトークン', 'Document tokens'), d('usage.document_tokens')],
+        [t('割り当て先が不明な実測トークン', 'Unassigned measured tokens'), d('usage.unassigned_tokens')],
+        [t('リクエスト / ターン / 再試行', 'Requests / turns / retries'), `${d('usage.requests')} / ${d('usage.turns')} / ${d('usage.retries')}`],
       ],
     },
   ]
 
+  const usageLine = (name: string, key: string): [string, string] => [
+    name + t('（実測 / 推定）', ' (measured / estimated)'),
+    `${d('usage.measured_tokens.' + key)} / ${d('usage.estimated_tokens.' + key)}`,
+  ]
   const stageLines: [string, string][] = [
-    ['规划（实测 / 估算）', `${d('usage.measured_tokens.plan')} / ${d('usage.estimated_tokens.plan')}`],
-    ['执行（实测 / 估算）', `${d('usage.measured_tokens.execute')} / ${d('usage.estimated_tokens.execute')}`],
-    ['测试（实测 / 估算）', `${d('usage.measured_tokens.test')} / ${d('usage.estimated_tokens.test')}`],
-    ['审计（实测 / 估算）', `${d('usage.measured_tokens.audit')} / ${d('usage.estimated_tokens.audit')}`],
-    ['建议（实测 / 估算）', `${d('usage.measured_tokens.advise')} / ${d('usage.estimated_tokens.advise')}`],
+    usageLine(t('計画', 'Planning'), 'plan'),
+    usageLine(t('実行', 'Execution'), 'execute'),
+    usageLine(t('テスト', 'Testing'), 'test'),
+    usageLine(t('監査', 'Audit'), 'audit'),
+    usageLine(t('助言', 'Advice'), 'advise'),
   ]
   const roleLines: [string, string][] = [
-    ['规划角色（实测 / 估算）', `${d('usage.measured_tokens.role.plan')} / ${d('usage.estimated_tokens.role.plan')}`],
-    ['执行角色（实测 / 估算）', `${d('usage.measured_tokens.role.execute')} / ${d('usage.estimated_tokens.role.execute')}`],
-    ['核查角色（实测 / 估算）', `${d('usage.measured_tokens.role.check')} / ${d('usage.estimated_tokens.role.check')}`],
-    ['建议角色（实测 / 估算）', `${d('usage.measured_tokens.role.advise')} / ${d('usage.estimated_tokens.role.advise')}`],
-    ['任务 / 回执', `${d('usage.tasks')} / ${d('usage.receipts')}`],
+    usageLine(t('計画担当', 'Planner'), 'role.plan'),
+    usageLine(t('実行担当', 'Executor'), 'role.execute'),
+    usageLine(t('確認担当', 'Reviewer'), 'role.check'),
+    usageLine(t('助言担当', 'Advisor'), 'role.advise'),
+    [t('タスク / 受領記録', 'Tasks / receipts'), `${d('usage.tasks')} / ${d('usage.receipts')}`],
   ]
   const limitLines: [string, string][] = [
-    ['区间前观测数', d('history.before_start')],
-    ['当前链外工作流事件', d('history.outside_current')],
-    ['当前历史缺失版本', d('history.missing_versions')],
-    ['未关联任务 / 未关联重开', `${d('activity.unlinked_tasks')} / ${d('activity.unlinked_reopens')}`],
-    ['历史被拒记录 / 排除用量', `${d('history.rejected')} / ${d('usage.excluded')}`],
-    ['截止早于区间结束', cutShort ? '是' : '否'],
-    ['历史起点晚于区间开始', startsLate ? '是' : '否'],
+    [t('期間開始前の記録', 'Records before this period'), d('history.before_start')],
+    [t('現在の履歴に含まれないイベント', 'Workflow events outside current history'), d('history.outside_current')],
+    [t('現在の履歴で欠けているバージョン', 'Missing versions in current history'), d('history.missing_versions')],
+    [t('未関連のタスク / 再オープン', 'Unlinked tasks / reopens'), `${d('activity.unlinked_tasks')} / ${d('activity.unlinked_reopens')}`],
+    [t('除外した履歴 / 使用量の記録', 'Rejected records / excluded usage'), `${d('history.rejected')} / ${d('usage.excluded')}`],
+    [t('期間終了前に集計', 'Cutoff before period end'), yesNo(cutShort)],
+    [t('期間の途中から記録', 'History starts late'), yesNo(startsLate)],
   ]
 
   const disclosures: Disclosure[] = [
-    { key: 'stages', title: '按阶段与角色用量', hint: d('usage.measured_tokens'), lines: [...stageLines, ...roleLines] },
-    { key: 'limits', title: '证据边界与缺口', hint: doc.incomplete ? '存在缺口' : '完整', lines: limitLines },
+    { key: 'stages', title: t('段階別・役割別の使用量', 'Usage by stage and role'), hint: d('usage.measured_tokens'), lines: [...stageLines, ...roleLines] },
+    { key: 'limits', title: t('記録の範囲と欠落', 'Coverage and gaps in records'),
+      hint: doc.incomplete ? t('一部欠落', 'Gaps') : t('欠落なし', 'Complete'), lines: limitLines },
   ]
 
   const revisionMetric = doc.metrics['current.plan_revision']
@@ -529,17 +573,17 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
     emphasis,
     activity,
     status: {
-      observed: doc.status_observed_at ?? '截至截点无状态观测',
-      freshness: freshnessLabels[doc.freshness],
+      observed: doc.status_observed_at ?? t('集計時点までの記録なし', 'No status recorded by the cutoff'),
+      freshness: freshnessLabel(doc.freshness),
       revision,
       gitHead: doc.observed_git_head,
       rows: [
-        ['计划修订', revision],
-        ['已实现 / 已验证', `${d('current.implemented')} / ${d('current.verified')}`],
-        ['当时阻塞节点', d('current.blocked')],
-        ['验收条件覆盖', displayBasisPoints(doc, 'current.criteria_bp')],
-        ['测试行覆盖率', displayBasisPoints(doc, 'current.coverage_bp')],
-        ['当前证明 / 发布', `${displayFlag(doc, 'current.proof')} / ${displayFlag(doc, 'current.released')}`],
+        [t('計画のリビジョン', 'Plan revision'), revision],
+        [t('実装済み / 検証済み', 'Implemented / verified'), `${d('current.implemented')} / ${d('current.verified')}`],
+        [t('ブロック中のノード', 'Blocked nodes'), d('current.blocked')],
+        [t('受け入れ条件の設定率', 'Acceptance criteria coverage'), displayBasisPoints(doc, 'current.criteria_bp')],
+        [t('行カバレッジ', 'Line coverage'), displayBasisPoints(doc, 'current.coverage_bp')],
+        [t('現在の証拠 / リリース', 'Current proof / release'), `${displayFlag(doc, 'current.proof')} / ${displayFlag(doc, 'current.released')}`],
       ],
     },
     disclosures,
