@@ -15,7 +15,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Only `dist/` is the distributable plugin. The build copies the root `LICENSE` and the [files listed in the build script](dev/build.mjs) from `plugin/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the [language helpers](plugin/src/i18n.ts), the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
+The [build script](dev/build.mjs) stages the root manifest, license, sidebar runtime, marketplace images and installation guide in `dist/`. The package includes the manifest, the worker and IPC client, the weekly report validator and renderer, the HTML, CSS and TypeScript panel, the [language helpers](plugin/src/i18n.ts), the display types, the static pyramid artwork and its license notice. CI checks the inventory, manifest, imports and forbidden markers.
 
 ## Connect a workspace
 
@@ -37,7 +37,7 @@ The sidebar defaults to Japanese. Select **EN** in the header for English or **�
 
 After installing Chromium, run `npm run screenshots` to regenerate all eight README screenshots. The command runs offline with sample data and writes to [docs/readme](docs/readme). For example, `monitor.png` shows the Japanese **概要** tab and `monitor.en.png` shows the English version. The Japanese and Chinese READMEs share the Japanese images.
 
-The package excludes the development host, sample data, tests and generated Orca types. There is no production fixture toggle.
+The package excludes the development host, executable fixtures, tests and generated Orca types. There is no production fixture toggle.
 
 ## Verify
 
@@ -68,3 +68,9 @@ Keep the previous development folder available while evaluating this client. To 
 ## License
 
 Pyramid Monitor for Orca is licensed under the [Apache License, Version 2.0](LICENSE). The static pyramid artwork in `plugin/src/art.ts` retains its [MIT notice](plugin/NOTICE). Both files ship with the plugin.
+
+## Community catalog
+
+The [Orca directory](https://orca.dev/plugins/add) reads the root manifest of the newest version tag. Prepare an install-only commit with the reviewed source commit as its parent. Use `dist/` from `npm run build` as the entire root of that commit. Keep the source branch intact. The listing guide becomes the package README.
+
+Run `orca plugin validate . --json`, `orca plugin inspect . --json`, `orca plugin check . --json` and `orca plugin release-entry . --json` in a clean checkout of the package commit. Check the file list, grants and content hash against the staged folder. The tag must match the manifest (currently `v0.2.0`). Keep the `orca-plugin` topic on the public repository. Use a new version for updates and leave older tags in place.

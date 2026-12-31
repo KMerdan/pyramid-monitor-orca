@@ -40,6 +40,8 @@ npm run preview -- --light
 
 ## 安装到 Orca
 
+打开 [Orca 市场中的 Pyramid Monitor](https://orca.dev/plugins/kmerdan/pyramid-monitor-orca)（`kmerdan.pyramid-task`）。如果已有本地副本，请先停用，核对权限后再安装。Node.js 工作进程以你的账户权限运行，使用 `workspace:read` 和本机套接字。按下方第 1、2 步连接单独部署的服务。只有本地构建需要第 3 步和后面的安装命令。
+
 使用 macOS 或 Linux，准备好 Orca 1.4.323 或更高版本及 Orca CLI。
 
 1. 在 [Pyramid Monitor](https://github.com/KMerdan/pyramid-monitor) 里登记一个本地 Git 工作树，用运行 Orca 的同一台机器、同一个用户启动 `monitord`。

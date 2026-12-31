@@ -4,9 +4,9 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { sample, observed } from '../dev/sample.ts'
 import { mount } from '../dev/host.mjs'
-import { present } from '../dist/src/presentation.ts'
-import { withLocale } from '../dist/src/i18n.ts'
-import { details } from '../dist/src/insights.ts'
+import { present } from '../dist/plugin/src/presentation.ts'
+import { withLocale } from '../dist/plugin/src/i18n.ts'
+import { details } from '../dist/plugin/src/insights.ts'
 
 test('shared ledger projections preserve roles, retries, estimates and absent amounts', () => {
   const mixed=present(sample()).pages.performance

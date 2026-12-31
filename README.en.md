@@ -40,6 +40,8 @@ The purple banner marks simulated data. Run `npm run preview` for dark mode. Clo
 
 ## Install in Orca
 
+Open [Pyramid Monitor on Orca](https://orca.dev/plugins/kmerdan/pyramid-monitor-orca) (`kmerdan.pyramid-task`). Disable any older local copy. Review access before installing. The trusted Node.js worker runs with your account’s permissions and uses `workspace:read` and a local socket. Follow steps 1 and 2 to connect the separate service. Only local builds need step 3 and the CLI installation commands.
+
 Use macOS or Linux with Orca 1.4.323 or later and the Orca CLI.
 
 1. Register a local Git worktree in [Pyramid Monitor](https://github.com/KMerdan/pyramid-monitor). Start `monitord` on the same machine, under the same user account as Orca.

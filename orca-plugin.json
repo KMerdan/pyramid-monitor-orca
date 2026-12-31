@@ -1,0 +1,65 @@
+{
+  "manifestVersion": 2,
+  "id": "pyramid-task",
+  "publisher": "kmerdan",
+  "name": "Pyramid Monitor",
+  "version": "0.2.0",
+  "description": "Track progress, coverage, tests and token usage in a read-only sidebar. Requires a local Pyramid Monitor service and a registered Git worktree on macOS or Linux.",
+  "author": {
+    "name": "KMerdan",
+    "url": "https://github.com/KMerdan"
+  },
+  "license": "Apache-2.0",
+  "repository": "https://github.com/KMerdan/pyramid-monitor-orca",
+  "homepage": "https://github.com/KMerdan/pyramid-monitor-orca#readme",
+  "icon": "marketplace/icon.png",
+  "cover": {
+    "path": "marketplace/cover.png",
+    "alt": "Pyramid Monitor showing a sample project, task detail and role avatars."
+  },
+  "screenshots": [
+    {
+      "path": "marketplace/panels-ja.png",
+      "alt": "Japanese sidebar tabs with a project overview, tests, role usage and a weekly report.",
+      "caption": "Japanese · Sample project"
+    },
+    {
+      "path": "marketplace/details.png",
+      "alt": "From the progress pyramid to a gate and the refund task with coverage and test results.",
+      "caption": "From gate to task · Sample project"
+    },
+    {
+      "path": "marketplace/panels-en.png",
+      "alt": "English sidebar tabs with a project overview, tests, role usage and a weekly report.",
+      "caption": "English · Sample project"
+    }
+  ],
+  "engines": {
+    "orca": ">=1.4.323"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "plugin/src/worker.ts",
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "plan",
+        "title": "Pyramid Monitor",
+        "icon": "layers",
+        "entry": "plugin/src/panel.html",
+        "ui": "html",
+        "whenHidden": "close"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ]
+  }
+}

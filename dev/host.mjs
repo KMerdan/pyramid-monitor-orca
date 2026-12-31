@@ -8,7 +8,7 @@ export async function mount(page, readPanel, { simulated = false } = {}) {
     if (origin !== 'https://panel.test' || !['/i18n.ts', '/plan-types.ts', '/plan.ts', '/plan-panel.ts', '/plan.css', '/workflow.ts', '/summary.ts', '/analytics.ts', '/measurements.ts', '/activity.ts', '/indicators.ts', '/coverage.ts', '/markup.ts', '/quality-panel.ts', '/report-panel.ts', '/chart.ts', '/panel.html', '/panel.css', '/panel.ts', '/art.ts'].includes(pathname)) {
       return route.abort()
     }
-    const file = new URL('../dist/src' + pathname, import.meta.url)
+    const file = new URL('../dist/plugin/src' + pathname, import.meta.url)
     let body = readFileSync(file, 'utf8')
     if (pathname.endsWith('.ts')) {
       body = ts.transpileModule(body, {

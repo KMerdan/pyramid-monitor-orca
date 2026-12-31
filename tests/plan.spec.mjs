@@ -4,10 +4,10 @@ import { chromium } from 'playwright'
 import axe from 'axe-core'
 import { mount } from '../dev/host.mjs'
 import { service } from './service.mjs'
-import { response } from '../dist/src/protocol.ts'
-import { present } from '../dist/src/presentation.ts'
-import { next } from '../dist/src/workflow.ts'
-import { withLocale } from '../dist/src/i18n.ts'
+import { response } from '../dist/plugin/src/protocol.ts'
+import { present } from '../dist/plugin/src/presentation.ts'
+import { next } from '../dist/plugin/src/workflow.ts'
+import { withLocale } from '../dist/plugin/src/i18n.ts'
 
 const task = {
   id: 'TASK-1',

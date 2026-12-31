@@ -12,9 +12,9 @@ import {
   REPORT_METRIC_KEYS,
   validTimeZone,
   windowBounds,
-} from '../dist/src/report.ts'
-import { response } from '../dist/src/protocol.ts'
-import { withLocale } from '../dist/src/i18n.ts'
+} from '../dist/plugin/src/report.ts'
+import { response } from '../dist/plugin/src/protocol.ts'
+import { withLocale } from '../dist/plugin/src/i18n.ts'
 import { sampleReportReading, simulated } from '../dev/sample.ts'
 import { mount } from '../dev/host.mjs'
 import { service } from './service.mjs'
