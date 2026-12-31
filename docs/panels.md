@@ -33,6 +33,19 @@ Pyramid Task 5.3.0 does not establish a current line-coverage verdict.
 A missing threshold, test count or joint decision remains unknown.
 Only the runtime can enforce a gate. This panel never runs tests.
 
+With the optional `measurements` capability the detail panel can also show
+reports explicitly imported by `pyramid.py measure`. The latest test run
+and coverage run may differ. Each retains its own time, attempt, task link
+and report reference. The coverage denominator covers only files in the
+LCOV report. The changed-line view further limits it to lines changed from
+the displayed Git base. Expand the sample to see relative paths and lines.
+Neither view supplies a formal acceptance verdict.
+
+The historical test section shows each verified log round under its task.
+A retry, a deliberately failing case or a repeated run can test the same
+behavior. Never add the rounds. A task link opens its underlying details.
+A stale or invalid import does not hide independent log history.
+
 ## Performance
 
 The first number is the worktree's observed total or, when no measured
@@ -46,7 +59,11 @@ phase bars.
 Use 用量来源 to see the daemon's explicitly selected inputs and missing
 evidence. 输入与输出 lists cached reads within inputs and reasoning within
 outputs. Unknown subsets can coexist with a known total. The worker has
-no access to the history locations through this protocol. Configure
+no access to the history locations through this protocol. The detail
+panel distinguishes an enabled counter directory from observed requests.
+Plan receipts support attribution and cannot supply token counts alone.
+Check the current worktree and the reviewed Codex hook when new requests
+do not appear. Configure
 [history inputs in Monitor](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)
 separately from the temporary worker hook.
 
@@ -67,6 +84,18 @@ numbers identify positions in this snapshot only. Up to 16 sessions can be
 shown, with a count for additional sessions. See 用量来源 for shared
 turns and other-plan links where Monitor has those counts.
 
+With a runtime and `-activity DIR`, a compatible Monitor can also show the
+measured subtotal of Codex workers for the current plan. The subtotal
+includes input, cached input, output and reasoning. If request counts exist,
+the panel shows worker counts separately because both sources can describe
+the same turn. Otherwise the plan subtotal takes precedence over estimates.
+A receipt alone provides no token count. For ordinary Codex conversations,
+review the configured command in `/hooks` and wait for a new request.
+
+A manual refresh or short reconnection keeps navigation within the same
+workspace and plan. Details are read again, including the selected week
+and time zone. Switching workspaces clears the previous selection.
+
 ## Weekly report
 
 The 周报 tab reads historical intervals through Monitor's v1 `monitor.report`
@@ -76,6 +105,11 @@ is rendered separately from the independent status observed by the cutoff and
 its 12-hex Git HEAD prefix. Historical audits never assert approval for an
 observed checkout.
 
+- Published CI tests, reports linked to the coverage gate at collection time
+  and independent measurements appear separately when observed. Independent
+  measurements count the last observed attempt per run in the interval and
+  cannot satisfy a gate. A missing source supplies no zeros. Plan-wide worker
+  totals have no weekly clock and stay out of the historical report.
 - Choose the week with 上一周, 下一周, the start date picker or 最近活跃周, and
   set an explicit IANA time zone (never `Local`). Calendar dates follow local
   civil time across daylight saving transitions (for example, 167 hours across
@@ -120,3 +154,30 @@ Only the Orca host methods are simulated.
 The package excludes the development bridge and fixtures. CI captures
 Chromium frames using a simulated host. Native sidebar acceptance is
 tracked in [O07](https://github.com/KMerdan/pyramid-monitor-orca/issues/7).
+
+## Interactive plan view
+
+With the v1.1 `plan_details` capability the sidebar requests a local
+directory over the existing worktree connection. Older services keep
+the summary view. All display strings are private, untrusted text.
+The sidebar never reads plan files or runs project commands.
+
+- Click a tier or its progress button to filter pending and completed
+  entries. Gates list their prerequisites. Open any task to see the
+  declared criteria, evidence and relative write scopes. When available,
+  `monitor.inspect` checks the evidence for that selection only.
+- Quality distinguishes missing definitions, current verification, and
+  historical audit decisions. Requirement tracing checks that each
+  referenced requirement links to both executable work and a gate.
+- Choose a portrait for planning, execution, checks, advice or independent
+  definition review. Task links use the plan and audit events. They do
+  not identify a live agent. Drag the 3D chart or use arrow keys to rotate
+  it. The data view preserves exact values and missing measurements.
+- The report opens on the most recent active week. Matching records from
+  the current revision add daily activity and links back to the plan.
+  These links are local. Markdown copying uses the separate sanitized
+  report. Esc or the back button restores the previous view.
+
+Workspace changes, revoked access, stale snapshots and resynchronization
+clear private details. A large plan can arrive as a smaller directory
+with counts. Its selected definition loads when opened.

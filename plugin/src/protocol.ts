@@ -1,20 +1,37 @@
+import { readPlan, type Plan } from './plan.ts'
 import { details, type Details } from './insights.ts'
 import { check, fields, key, object } from './wire.ts'
 
 export const offeredVersion = { major: 1, minor: 1 } as const
 
 const errors = new Map([
-  [-32700, 'parse_error'], [-32600, 'invalid_request'], [-32601, 'unknown_method'],
-  [-32602, 'invalid_params'], [-32603, 'internal_error'], [-32001, 'unsupported_version'],
-  [-32002, 'scope_denied'], [-32003, 'resync_required'], [-32004, 'cancelled'],
-  [-32005, 'duplicate_id'], [-32006, 'unavailable'],
+  [-32700, 'parse_error'],
+  [-32600, 'invalid_request'],
+  [-32601, 'unknown_method'],
+  [-32602, 'invalid_params'],
+  [-32603, 'internal_error'],
+  [-32001, 'unsupported_version'],
+  [-32002, 'scope_denied'],
+  [-32003, 'resync_required'],
+  [-32004, 'cancelled'],
+  [-32005, 'duplicate_id'],
+  [-32006, 'unavailable'],
 ])
 
-const reasons = ['unsupported', 'not_collected', 'no_evidence', 'ambiguous', 'incomplete', 'conflict'] as const
+const reasons = [
+  'unsupported',
+  'not_collected',
+  'no_evidence',
+  'ambiguous',
+  'incomplete',
+  'conflict',
+] as const
 export type Reason = (typeof reasons)[number]
 export type Metric = { state: 'known' | 'partial' | 'unavailable'; value: number | null; reason?: Reason }
 export type ReportWindow = { start: string; end: string; time_zone: string }
 export type Reading = {
+  plan?: Plan
+  omission?: 'size' | 'unavailable'
   insights?: Details
   cursor: string
   asOf: string
@@ -71,20 +88,44 @@ function parseWindow(value: unknown): ReportWindow {
   const { start, end, time_zone: timeZone } = value
   check(typeof start === 'string' && datePattern.test(start))
   check(typeof end === 'string' && datePattern.test(end))
-  check(typeof timeZone === 'string' && timeZone.length > 0 && timeZone.length <= 96 &&
-    timeZone !== 'Local' && zonePattern.test(timeZone))
+  check(
+    typeof timeZone === 'string' &&
+      timeZone.length > 0 &&
+      timeZone.length <= 96 &&
+      timeZone !== 'Local' &&
+      zonePattern.test(timeZone),
+  )
   return { start, end, time_zone: timeZone }
 }
 
 function reading(result: Record<string, unknown>): Reading {
-  fields(result, ['kind', 'worktree_id', 'cursor', 'as_of', 'freshness', 'metrics'], ['extensions', 'insights'])
+  fields(
+    result,
+    ['kind', 'worktree_id', 'cursor', 'as_of', 'freshness', 'metrics'],
+    ['extensions', 'insights', 'plan', 'plan_omitted'],
+  )
   const { cursor, as_of: asOf, freshness, metrics } = result
   check(key(cursor) && (freshness === 'current' || freshness === 'stale' || freshness === 'unknown'))
   check(typeof asOf === 'string' && parseInstant(asOf))
   const counts = parseMetrics(metrics)
   const extra = result.insights === undefined ? undefined : details(result.insights)
   check(!extra || freshness === 'current')
-  return { cursor, asOf, freshness, metrics: counts, insights: extra }
+  const omission = result.plan_omitted
+  check(
+    omission === undefined ||
+      (extra?.plan && result.plan === undefined && (omission === 'size' || omission === 'unavailable')),
+  )
+  const plan = result.plan === undefined ? undefined : readPlan(result.plan, parseInstant)
+  if (plan) check(extra?.plan && extra.lifecycle && extra.revision && extra.version)
+  return {
+    cursor,
+    asOf,
+    freshness,
+    metrics: counts,
+    insights: extra,
+    ...(plan && { plan }),
+    ...(omission && { omission }),
+  }
 }
 
 function reportReading(result: Record<string, unknown>): ReportReading {
@@ -102,7 +143,12 @@ type Reply =
   | { kind: 'report'; reading: ReportReading }
   | { kind: 'subscribed'; subscription: string }
 
-export function response(message: Record<string, unknown>, id: string, expected: string, worktree: string): Reply {
+export function response(
+  message: Record<string, unknown>,
+  id: string,
+  expected: string,
+  worktree: string,
+): Reply {
   check(message.jsonrpc === '2.0' && message.id === id)
   if ('error' in message) {
     fields(message, ['jsonrpc', 'id', 'error'])
@@ -122,8 +168,13 @@ export function response(message: Record<string, unknown>, id: string, expected:
   if (expected === 'hello') {
     fields(result, ['kind', 'major', 'minor', 'capabilities'], ['extensions'])
     const { major, minor, capabilities } = result
-    check(major === offeredVersion.major && typeof minor === 'number' && Number.isInteger(minor) &&
-      minor >= 0 && minor <= offeredVersion.minor)
+    check(
+      major === offeredVersion.major &&
+        typeof minor === 'number' &&
+        Number.isInteger(minor) &&
+        minor >= 0 &&
+        minor <= offeredVersion.minor,
+    )
     check(Array.isArray(capabilities) && capabilities.length <= 64 && capabilities.every(key))
     check(new Set(capabilities).size === capabilities.length)
     return { kind: 'hello', minor, capabilities }

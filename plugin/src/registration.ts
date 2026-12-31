@@ -64,10 +64,17 @@ async function route(directory: string, root: string) {
   }
 }
 
-export async function resolveBinding(api: OrcaWorkerApi, signal: AbortSignal): Promise<Binding | Failure> {
+export async function resolveBinding(
+  api: OrcaWorkerApi,
+  signal: AbortSignal,
+  expectedFocus?: string,
+): Promise<Binding | Failure> {
   try {
     const context = await api.host.call('workspace.readContext', undefined, { signal })
     if (!context?.workspaceId) return 'workspace'
+    // A change event can precede the context update. Never diagnose or
+    // open the previous checkout on behalf of the newly selected workspace.
+    if (expectedFocus !== undefined && expectedFocus !== focus(context)) return 'workspace'
     signal.throwIfAborted()
     const list = await api.host.call('workspace.list', undefined, { signal })
     signal.throwIfAborted()

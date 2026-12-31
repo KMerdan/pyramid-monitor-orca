@@ -83,7 +83,8 @@ edits or deletes these entries.
 | Panel closure | Abort its pending request. A six-second lease releases a watch abandoned between requests. Other panels continue independently. |
 | Idle worker eviction | A follow request with no watch triggers a fresh read. No bindings or measurements persist across workers. |
 | Temporary outage | Clear the view. Retry after 250 ms, doubling to a four-second cap. Renegotiate and resume from the last delivered cursor only for an unchanged binding. Read a fresh snapshot even without a replay hint. |
-| Revocation, malformed response, unsupported version or missing registration | Clear the view, retire the connection and wait for an explicit refresh or scope change. |
+| Initial workspace or registration mismatch | Clear old content, then recheck after 250, 500 and 1000 ms as Orca switches focus. Stop after those three retries. The panel never registers a path. |
+| Revocation, malformed response, unsupported version or confirmed missing registration | Clear the view, retire the connection and wait for an explicit refresh or scope change. |
 
 Each active panel holds one cancellable request to its worker, with a ten-second
 heartbeat and a twenty-second bridge timeout. The socket uses a four-second

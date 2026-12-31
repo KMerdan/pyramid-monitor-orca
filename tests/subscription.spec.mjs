@@ -81,7 +81,7 @@ test('A → B → A cancels delayed work and keeps each panel and session isolat
   assert.deepEqual(s.active(), [])
   s.host.start()
   assert.equal(s.host.listeners.size, 1)
-  assert.equal(s.host.handlers.size, 3)
+  assert.deepEqual([...s.host.handlers.keys()].sort(), ['followPanel', 'inspectPlan', 'readPanel', 'readReport'])
   assert.deepEqual(await follow('left'), { kind: 'restart' })
   const restarted = read('left')
   await s.bind('wt_a', 11, 's7')
@@ -286,6 +286,21 @@ test('scope changes during host lookup retire prior work before any connection',
   await s.bind('wt_a', 6, 's1')
   scoped(await current, 6)
   assert.deepEqual(s.active(), ['wt_a'])
+})
+
+test('a newly announced workspace cannot be diagnosed from the previous context', async t => {
+  const s = await service(t)
+  s.publish([s.routes[1]])
+  // The host still returns A from readContext even though B was announced.
+  s.host.change({ workspaceId: s.rows[1].id, branch: 'private' })
+  assert.deepEqual(await s.host.request('readPanel', null), { kind: 'workspace' })
+  assert.deepEqual(s.host.calls, ['workspace.readContext'])
+  assert.deepEqual(s.trace, [])
+  s.focus(1)
+  const current = s.host.request('readPanel', null)
+  await s.bind('wt_b', 11, 's1')
+  scoped(await current, 11)
+  assert.deepEqual(s.active(), ['wt_b'])
 })
 
 test('an unresolved or unsafe endpoint cannot trigger registration or connection', async t => {

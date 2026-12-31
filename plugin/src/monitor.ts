@@ -1,8 +1,19 @@
+import { inspectResult, type Plan } from './plan.ts'
+import type { Inspection } from './plan-types.ts'
 import { createConnection } from 'node:net'
-import { notification, offeredVersion, response, sameInstant, type Reading, type ReportReading, type ReportWindow } from './protocol.ts'
+import {
+  parseInstant,
+  notification,
+  offeredVersion,
+  response,
+  sameInstant,
+  type Reading,
+  type ReportReading,
+  type ReportWindow,
+} from './protocol.ts'
 import type { Binding } from './registration.ts'
 import { earlierHistoryState, shiftDate, type ActiveSearchMeta } from './report.ts'
-import { check, frame, Frames } from './wire.ts'
+import { check, frame, Frames, fields } from './wire.ts'
 
 type Failure = 'restart' | 'revoked' | 'incompatible' | 'protocol' | 'unavailable'
 export type Update = Reading | Failure | 'resync'
@@ -29,6 +40,8 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
   let first: Reading | undefined
   let subscription: string | undefined
   let negotiated = false
+  let detailed = false
+  let measurements = false
   let cancel = false
   let retired = false
   let dirty = false
@@ -45,10 +58,14 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
       socket.write(frame({ jsonrpc: '2.0', method: 'monitor.cancel', params: { request_id: pending.id } }))
     }
     if (subscription) {
-      socket.write(frame({
-        jsonrpc: '2.0', id: String(++serial), method: 'monitor.unsubscribe',
-        params: { ...scope, subscription_id: subscription },
-      }))
+      socket.write(
+        frame({
+          jsonrpc: '2.0',
+          id: String(++serial),
+          method: 'monitor.unsubscribe',
+          params: { ...scope, subscription_id: subscription },
+        }),
+      )
     }
     socket.end()
     const expiry = setTimeout(() => socket.destroy(), 250)
@@ -67,7 +84,14 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     const id = String(++serial)
     pending = { id, kind }
     const method = kind === 'subscribed' ? 'subscribe' : kind
-    const params = kind === 'hello' ? offeredVersion : after ? { ...scope, after } : scope
+    const params =
+      kind === 'hello'
+        ? offeredVersion
+        : after
+          ? { ...scope, after }
+          : detailed
+            ? { ...scope, details: true, ...(measurements && { measurements: true }) }
+            : scope
     clearTimeout(deadline)
     deadline = setTimeout(() => fail('unavailable'), 4000)
     socket.write(frame({ jsonrpc: '2.0', id, method: 'monitor.' + method, params }))
@@ -116,6 +140,8 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
       return fail('protocol')
     }
     if (reply.kind === 'snapshot' && reply.reading.insights) check(negotiated)
+    if (reply.kind === 'snapshot' && (reply.reading.plan || reply.reading.omission)) check(detailed)
+    if (reply.kind === 'snapshot' && reply.reading.plan?.measurements) check(measurements)
     // A resync invalidates even the read already in flight.
     if (resetting) {
       resetting = false
@@ -123,8 +149,11 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     }
     if (reply.kind === 'hello') {
       const { capabilities } = reply
-      if (!capabilities.includes('snapshot') || !capabilities.includes('subscribe')) return fail('incompatible')
+      if (!capabilities.includes('snapshot') || !capabilities.includes('subscribe'))
+        return fail('incompatible')
       negotiated = reply.minor >= 1 && capabilities.includes('insights')
+      detailed = negotiated && capabilities.includes('plan_details')
+      measurements = detailed && capabilities.includes('measurements')
       cancel = capabilities.includes('cancel')
       if (resume) request('subscribed', resume)
       else request('snapshot')
@@ -151,10 +180,12 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     }
   }
 
-  socket.once('connect', () => { if (!retired) request('hello') })
+  socket.once('connect', () => {
+    if (!retired) request('hello')
+  })
   socket.on('error', () => fail('unavailable'))
   socket.once('close', () => fail(frames.incomplete ? 'protocol' : 'unavailable'))
-  socket.on('data', bytes => {
+  socket.on('data', (bytes) => {
     if (retired) return
     try {
       frames.push(bytes, receive)
@@ -171,9 +202,13 @@ function sameWindow(a: ReportWindow, b: ReportWindow) {
 
 // One short-lived connection per report lookup, isolated from live snapshot
 // subscriptions. At most one RPC is in flight on the connection at a time.
-export function requestReport(binding: Binding, query: ReportQuery, signal: AbortSignal): Promise<ReportOutcome> {
+export function requestReport(
+  binding: Binding,
+  query: ReportQuery,
+  signal: AbortSignal,
+): Promise<ReportOutcome> {
   if (signal.aborted) return Promise.resolve({ kind: 'restart' })
-  return new Promise(resolve => {
+  return new Promise((resolve) => {
     const socket = createConnection({ path: binding.socket })
     const frames = new Frames()
     const maxWeeks = query.mode === 'active' ? Math.max(1, Math.min(26, query.maxWeeks ?? 26)) : 1
@@ -230,12 +265,14 @@ export function requestReport(binding: Binding, query: ReportQuery, signal: Abor
       pending = { id, kind: 'report', window: range }
       clearTimeout(deadline)
       deadline = setTimeout(() => finish({ kind: 'unavailable' }, true), 4000)
-      socket.write(frame({
-        jsonrpc: '2.0',
-        id,
-        method: 'monitor.report',
-        params: { worktree_id: binding.worktree, as_of: query.asOf, window: range },
-      }))
+      socket.write(
+        frame({
+          jsonrpc: '2.0',
+          id,
+          method: 'monitor.report',
+          params: { worktree_id: binding.worktree, as_of: query.asOf, window: range },
+        }),
+      )
     }
 
     function receive(message: Record<string, unknown>) {
@@ -248,7 +285,8 @@ export function requestReport(binding: Binding, query: ReportQuery, signal: Abor
       if (reply.kind === 'error') {
         if (reply.code === -32001) return finish({ kind: 'incompatible' }, true)
         if (reply.code === -32002) return finish({ kind: 'revoked' }, true)
-        if (reply.code === -32003) return finish({ kind: current.kind === 'hello' ? 'protocol' : 'expired' }, true)
+        if (reply.code === -32003)
+          return finish({ kind: current.kind === 'hello' ? 'protocol' : 'expired' }, true)
         if (reply.code === -32004) return finish({ kind: 'restart' }, true)
         if (reply.code === -32601) return finish({ kind: 'unsupported' }, true)
         if (reply.code === -32602) return finish({ kind: 'invalid' }, true)
@@ -275,7 +313,11 @@ export function requestReport(binding: Binding, query: ReportQuery, signal: Abor
         return finish({ kind: 'report', reading, search: { searched, found: true, earlier } })
       }
       if (earlier === 'none') {
-        return finish({ kind: 'report', reading: firstReading, search: { searched, found: false, earlier: 'none' } })
+        return finish({
+          kind: 'report',
+          reading: firstReading,
+          search: { searched, found: false, earlier: 'none' },
+        })
       }
       const previousStart = shiftDate(target.start, -7)
       if (searched >= maxWeeks) {
@@ -293,15 +335,86 @@ export function requestReport(binding: Binding, query: ReportQuery, signal: Abor
       sendReport(target)
     }
 
-    socket.once('connect', () => { if (!settled) sendHello() })
+    socket.once('connect', () => {
+      if (!settled) sendHello()
+    })
     socket.on('error', () => finish({ kind: 'unavailable' }, true))
     socket.once('close', () => finish({ kind: frames.incomplete ? 'protocol' : 'unavailable' }, true))
-    socket.on('data', bytes => {
+    socket.on('data', (bytes) => {
       if (settled) return
       try {
         frames.push(bytes, receive)
       } catch {
         finish({ kind: 'protocol' }, true)
+      }
+    })
+  })
+}
+
+export function inspectPlan(
+  binding: Binding,
+  cursor: string,
+  selection: string,
+  plan: Plan,
+  signal: AbortSignal,
+): Promise<Inspection | null> {
+  if (signal.aborted) return Promise.resolve(null)
+  return new Promise((resolve) => {
+    const socket = createConnection({ path: binding.socket })
+    const frames = new Frames()
+    const deadline = setTimeout(cancel, 8500)
+    let sent = false
+    function cancel() {
+      finish(null)
+    }
+    function finish(result: Inspection | null) {
+      clearTimeout(deadline)
+      signal.removeEventListener('abort', cancel)
+      socket.destroy()
+      resolve(result)
+    }
+    signal.addEventListener('abort', cancel, { once: true })
+    socket.once('error', cancel)
+    socket.once('close', cancel)
+    socket.once('connect', () =>
+      socket.write(frame({ jsonrpc: '2.0', id: 'hello', method: 'monitor.hello', params: offeredVersion })),
+    )
+    socket.on('data', (chunk) => {
+      try {
+        frames.push(chunk, (message) => {
+          if (!sent) {
+            const hello = response(message, 'hello', 'hello', binding.worktree)
+            check(
+              hello.kind === 'hello' &&
+                hello.minor >= 1 &&
+                hello.capabilities.includes('inspect') &&
+                hello.capabilities.includes('plan_details'),
+            )
+            sent = true
+            socket.write(
+              frame({
+                jsonrpc: '2.0',
+                id: 'lookup',
+                method: 'monitor.inspect',
+                params: { worktree_id: binding.worktree, after: cursor, selection },
+              }),
+            )
+            return
+          }
+          fields(message, ['jsonrpc', 'id', 'result'])
+          check(message.jsonrpc === '2.0' && message.id === 'lookup')
+          const out = message.result
+          fields(out, ['kind', 'worktree_id', 'cursor', 'selection', 'view'])
+          check(
+            out.kind === 'inspection' &&
+              out.worktree_id === binding.worktree &&
+              out.cursor === cursor &&
+              out.selection === selection,
+          )
+          finish(inspectResult(out.view, selection, plan, parseInstant))
+        })
+      } catch {
+        cancel()
       }
     })
   })

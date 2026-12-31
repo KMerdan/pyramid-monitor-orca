@@ -1,13 +1,29 @@
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
-import { requestReport, subscribe, type Update } from './monitor.ts'
+import { requestReport, inspectPlan, subscribe, type Update } from './monitor.ts'
 import { present } from './presentation.ts'
-import { parseInstant } from './protocol.ts'
+import { parseInstant, type Reading } from './protocol.ts'
 import { matchingBranch, focus, resolveBinding, sameBinding, type Binding } from './registration.ts'
-import { currentWeek, defaultWeek, formatInstant, presentReport, shiftDate, validDate, validTimeZone, windowBounds } from './report.ts'
+import {
+  currentWeek,
+  defaultWeek,
+  formatInstant,
+  presentReport,
+  shiftDate,
+  validDate,
+  validTimeZone,
+  windowBounds,
+} from './report.ts'
 import type { PanelReply, ReportReply } from './view.ts'
 import { fields } from './wire.ts'
 
 const restart = { kind: 'restart' } as const
+
+// Orca accepts JSON values. Optional display fields can be undefined in
+// TypeScript, so omit them at the worker boundary, after projecting the
+// reading. Never send the raw Monitor response to the panel.
+function panelJSON<T extends PanelReply | ReportReply>(reply: T): T {
+  return JSON.parse(JSON.stringify(reply))
+}
 
 // The requesting frame holds a cancellable long poll. A bounded lease covers
 // the short gap between replies and the next request (including retry delays).
@@ -15,6 +31,8 @@ class Watch {
   controller = new AbortController()
   binding?: Binding
   cursor?: string
+  reading?: Reading
+  inspection?: AbortController
   queued?: Update
   stream?: () => void
   lease?: ReturnType<typeof setTimeout>
@@ -23,6 +41,8 @@ class Watch {
 
   offer = (update: Update) => {
     if (this.controller.signal.aborted) return
+    this.inspection?.abort()
+    this.reading = undefined
     if (update === 'resync') this.cursor = undefined
     else if (typeof update === 'string') this.stream = undefined
     this.queued = update
@@ -31,15 +51,19 @@ class Watch {
 
   async wait() {
     if (this.queued !== undefined || this.controller.signal.aborted) return
-    await new Promise<void>(resolve => {
+    await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 10000)
-      this.wake = () => { clearTimeout(timer); resolve() }
+      this.wake = () => {
+        clearTimeout(timer)
+        resolve()
+      }
     })
     this.wake = undefined
   }
 
   close() {
     clearTimeout(this.lease)
+    this.inspection?.abort()
     this.controller.abort()
     this.stream?.()
     this.wake?.()
@@ -71,7 +95,7 @@ export default function activate(api: OrcaWorkerApi) {
   async function next(watch: Watch): Promise<PanelReply> {
     const { signal } = watch.controller
     if (!watch.stream && watch.queued === undefined) {
-      const binding = await resolveBinding(api, signal)
+      const binding = await resolveBinding(api, signal, currentFocus)
       if (signal.aborted) return restart
       if (typeof binding === 'string') return { kind: binding }
       if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
@@ -84,7 +108,7 @@ export default function activate(api: OrcaWorkerApi) {
     // Check again before delivery and at every heartbeat, including a
     // replaced checkout or a route revoked while the socket was quiet.
     if (typeof watch.queued !== 'string') {
-      const current = await resolveBinding(api, signal)
+      const current = await resolveBinding(api, signal, currentFocus)
       if (signal.aborted) return restart
       if (typeof current === 'string') {
         watch.stream?.()
@@ -99,10 +123,15 @@ export default function activate(api: OrcaWorkerApi) {
     if (update === undefined) return { kind: 'steady' }
     if (typeof update === 'string') return { kind: update }
     watch.cursor = update.cursor
-    return present(update, matchingBranch(watch.binding, update.insights?.branch))
+    watch.reading = update
+    return panelJSON(present(update, matchingBranch(watch.binding, update.insights?.branch)))
   }
 
-  async function handle(fresh: boolean, input: unknown, { panel, signal }: PanelRequestContext): Promise<PanelReply> {
+  async function handle(
+    fresh: boolean,
+    input: unknown,
+    { panel, signal }: PanelRequestContext,
+  ): Promise<PanelReply> {
     if (input !== null || panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
       return { kind: 'error' }
     }
@@ -131,6 +160,57 @@ export default function activate(api: OrcaWorkerApi) {
           watch.lease = setTimeout(cancel, 6000)
         } else cancel()
       }
+    }
+  }
+
+  async function inspect(input: unknown, { panel, signal }: PanelRequestContext) {
+    const watch = watches.get(panel.id)
+    const initial = watch?.reading
+    if (
+      panel.surface !== 'panel' ||
+      panel.contributionId !== 'plan' ||
+      !watch?.binding ||
+      !initial?.plan ||
+      signal.aborted
+    )
+      return null
+    const operation = new AbortController()
+    const abort = () => operation.abort()
+    try {
+      fields(input, ['selection', 'graph'])
+      const target = input.selection
+      if (typeof target !== 'string' || input.graph !== initial.insights?.version) return null
+      if (
+        target !== 'locked' &&
+        target !== 'frontier' &&
+        !initial.plan.nodes.some(
+          (n) => target === 'node:' + n.id || (n.pause && target === 'handoff:' + n.id),
+        )
+      )
+        return null
+      watch.inspection?.abort()
+      watch.inspection = operation
+      signal.addEventListener('abort', abort, { once: true })
+      const current = await resolveBinding(api, operation.signal, currentFocus)
+      if (typeof current === 'string' || !sameBinding(current, watch.binding) || watch.reading !== initial)
+        return null
+      const result = await inspectPlan(current, initial.cursor, target, initial.plan, operation.signal)
+      if (operation.signal.aborted || !result) return null
+      const latest = await resolveBinding(api, operation.signal, currentFocus)
+      if (
+        operation.signal.aborted ||
+        typeof latest === 'string' ||
+        !sameBinding(current, latest) ||
+        watch.reading !== initial ||
+        watches.get(panel.id) !== watch
+      )
+        return null
+      return result
+    } catch {
+      return null
+    } finally {
+      signal.removeEventListener('abort', abort)
+      if (watch.inspection === operation) watch.inspection = undefined
     }
   }
 
@@ -167,6 +247,7 @@ export default function activate(api: OrcaWorkerApi) {
     if (panel.surface !== 'panel' || panel.contributionId !== 'plan' || !panel.id) {
       return { kind: 'error' }
     }
+    const observed = watches.get(panel.id)
     const query = parseReportInput(input)
     if (!query) return { kind: 'invalid' }
     if (signal.aborted) return restart
@@ -176,20 +257,21 @@ export default function activate(api: OrcaWorkerApi) {
     const abort = () => cancelReport(panel.id, controller)
     signal.addEventListener('abort', abort, { once: true })
     try {
-      const binding = await resolveBinding(api, controller.signal)
+      const binding = await resolveBinding(api, controller.signal, currentFocus)
       if (controller.signal.aborted) return restart
       if (typeof binding === 'string') return { kind: binding }
       if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
+      if (observed?.binding && !sameBinding(observed.binding, binding)) return restart
       const outcome = await requestReport(binding, query, controller.signal)
       if (controller.signal.aborted) return restart
       if (outcome.kind !== 'report') return outcome
       // Re-verify scope binding before returning a historical report.
-      const current = await resolveBinding(api, controller.signal)
+      const current = await resolveBinding(api, controller.signal, currentFocus)
       if (controller.signal.aborted) return restart
       if (typeof current === 'string') return { kind: current }
-      if (!sameBinding(current, binding)) return restart
+      if (!sameBinding(current, binding) || observed !== watches.get(panel.id)) return restart
       try {
-        return { kind: 'report', report: presentReport(outcome.reading, outcome.search) }
+        return panelJSON({ kind: 'report', report: presentReport(outcome.reading, outcome.search) })
       } catch {
         return { kind: 'protocol' }
       }
@@ -213,6 +295,7 @@ export default function activate(api: OrcaWorkerApi) {
     }),
     api.panels.handle('readPanel', (input, ctx) => handle(true, input, ctx)),
     api.panels.handle('followPanel', (input, ctx) => handle(false, input, ctx)),
+    api.panels.handle('inspectPlan', inspect),
     api.panels.handle('readReport', (input, ctx) => handleReport(input, ctx)),
   ]
   dispose = () => {

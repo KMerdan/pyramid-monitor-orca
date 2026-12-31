@@ -3,6 +3,22 @@ import type { Metric, Reading } from './protocol.ts'
 import type { Disclosure, DisplayRow, View } from './view.ts'
 
 type Metrics = Map<string, Metric>
+// A worker subtotal has no request identifiers. Keep it separate even if
+// the host happened to observe every one of those same turns.
+export function workerUsage(m: Metrics) {
+  const total = m.get('worker.total_tokens')
+  const n = (key: string) => m.get('worker.' + key)?.value
+  const turns = n('turns')
+  const input = n('input_tokens')
+  const output = n('output_tokens')
+  const cached = n('cached_input_tokens')
+  const reasoning = n('reasoning_output_tokens')
+  if (total?.value == null || turns == null || turns < 1 || turns > 4096 ||
+      input == null || output == null || input + output !== total.value ||
+      cached == null || cached > input || reasoning == null || reasoning > output) return
+  return { total, turns, input, output, cached, reasoning }
+}
+
 export function number(m: Metrics, key: string) {
   const v = m.get(key)
   return v?.value == null ? '未知' : v.value.toLocaleString('en-US') + (v.state === 'partial' ? '（部分）' : '')

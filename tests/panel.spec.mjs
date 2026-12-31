@@ -97,6 +97,47 @@ test('a disconnected sidebar shows no synthetic data, even with a fake override 
   }
 })
 
+test('scope changes recheck transient misses, cancel obsolete retries and stop at a confirmed miss', async t => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  page.setDefaultTimeout(5000)
+  const queue = [{ ...simulated, project: 'Previous' }]
+  const transient = Promise.withResolvers()
+  let reads = 0
+  await mount(page, name => {
+    assert.equal(name, 'readPanel')
+    reads++
+    if (reads === 5) transient.resolve()
+    return queue.shift() ?? { kind: 'unregistered' }
+  }, { simulated: true })
+  const change = workspaceId => page.evaluate(workspaceId => {
+    window.changeWorkspace({ context: { workspaceId, branch: 'main' } })
+    return document.querySelector('#dashboard').textContent
+  }, workspaceId)
+  await page.evaluate(() => {
+    window.messages = []
+    const title = document.getElementById('message')
+    new MutationObserver(() => window.messages.push(title.textContent)).observe(title, { childList: true })
+  })
+  queue.push({ kind: 'workspace' }, { kind: 'unregistered' }, { ...simulated, project: 'Current' })
+  assert.doesNotMatch(await change('current'), /Previous/)
+  await page.getByText('Current', { exact: true }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.messages), ['正在读取工作区…'])
+  assert.equal(reads, 4)
+  assert.doesNotMatch(await change('transient'), /Current/)
+  await transient.promise
+  assert.equal(await page.locator('#panel').getAttribute('aria-busy'), 'true')
+  await change('missing')
+  await page.getByRole('heading', { name: '工作树尚未注册' }).waitFor()
+  assert.equal(reads, 9)
+  assert.equal(await page.locator('#panel').getAttribute('aria-busy'), 'false')
+  queue.push({ ...simulated, project: 'Restored' })
+  await page.locator('#refresh').click()
+  await page.getByText('Restored', { exact: true }).waitFor()
+  assert.equal(reads, 10)
+})
+
 test('packaged frame clears before every switch and follows the real worker over disposable IPC', async t => {
   const browser = await chromium.launch()
   t.after(() => browser.close())

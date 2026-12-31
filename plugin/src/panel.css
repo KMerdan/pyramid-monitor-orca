@@ -28,6 +28,7 @@
   --lilac: #6544c3;
   --amber: #925006;
 }
+@scope (html:not(:has(body.panes))) {
 * { box-sizing: border-box }
 body {
   margin: 0;
@@ -271,6 +272,7 @@ footer { margin-top: 0 }
 .tests div:nth-child(2) b { color: var(--amber) }
 #quality-visual:empty { display: none }
 
+}
 /* Performance. The chart and the tabular alternative share a reading. */
 .chart {
   --meter: #29d8c3;

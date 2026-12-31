@@ -205,6 +205,16 @@ export function buildWeeklyReport(reading: ReportReading): WeeklyReportDocument 
       ? { state: item.state, value: item.value }
       : { state: item.state, value: item.value, reason: item.reason }
   }
+  // Older daemons omit these sources. Only accept a complete, fixed group
+  // from a newer daemon. Unknown extensions never reach the clipboard.
+  for (const prefix of ['core_qa', 'measured_qa']) {
+    const fields = ['attempts', 'passed', 'failed', 'skipped']
+    if (prefix === 'measured_qa') fields.unshift('runs')
+    const names = fields.map((key) => prefix + '.' + key)
+    if (names.every((key) => reading.metrics.has(key))) {
+      for (const key of names) metrics[key] = reading.metrics.get(key)!
+    }
+  }
   const emptyMetric = metrics['window.empty']
   const incompleteMetric = metrics['window.incomplete']
   if (emptyMetric.state !== 'known' || (emptyMetric.value !== 0 && emptyMetric.value !== 1) ||
@@ -272,6 +282,14 @@ export function renderWeeklyMarkdown(doc: WeeklyReportDocument): string {
     out.push(`| ${label} | ${v(key)} |\n`)
   }
   out.push('\nDelivery counts distinct tasks submitted for implementation review. Each test attempt retains its own results.\n\n')
+  if (doc.metrics['core_qa.attempts']) {
+    out.push('## Core test reports\n\nReports linked to the coverage gate at collection time. Each recorded attempt contributes its results.\n\n')
+    out.push(`- Attempts ${v('core_qa.attempts')}, passed ${v('core_qa.passed')}, failed ${v('core_qa.failed')}, skipped ${v('core_qa.skipped')}\n\n`)
+  }
+  if (doc.metrics['measured_qa.attempts']) {
+    out.push('## Independent test reports\n\nOnly the highest observed test attempt per run in this interval contributes results. These reports cannot satisfy a gate.\n\n')
+    out.push(`- Runs ${v('measured_qa.runs')}, observed attempts ${v('measured_qa.attempts')}, passed ${v('measured_qa.passed')}, failed ${v('measured_qa.failed')}, skipped ${v('measured_qa.skipped')}\n\n`)
+  }
   out.push('## Current status\n\n')
   if (doc.status_observed_at === null) {
     out.push('No status was observed by the cutoff.\n\n')
@@ -355,7 +373,20 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
   const delivered = doc.metrics['activity.delivered'].value
   const blocked = doc.metrics['activity.blocked'].value ?? 0
   const reworked = doc.metrics['activity.reworked'].value ?? 0
-  const qaFailed = doc.metrics['qa.failed'].value ?? 0
+  const tests: ReportSection[] = []
+  const failures: string[] = []
+  for (const [prefix, name] of [['qa', 'CI 测试'], ['core_qa', '门槛关联测试'], ['measured_qa', '独立测试']]) {
+    const result = (key: string) => d(prefix + '.' + key)
+    if (doc.metrics[prefix + '.attempts']?.value == null && doc.metrics[prefix + '.failed']?.value == null) continue
+    const independent = prefix === 'measured_qa'
+    const rows: [string, string][] = []
+    if (independent) rows.push(['运行 / 观测到的尝试', result('runs') + ' / ' + result('attempts')])
+    else rows.push(['测试尝试', result('attempts')])
+    rows.push([independent ? '各运行末次通过 / 失败 / 跳过' : '通过 / 失败 / 跳过',
+      ['passed', 'failed', 'skipped'].map(result).join(' / ')])
+    tests.push({ title: independent ? '独立测试 · 不计入验收' : name, rows })
+    if ((doc.metrics[prefix + '.failed'].value ?? 0) > 0) failures.push(name + '失败 ' + result('failed'))
+  }
   const auditFailed = doc.metrics['audit.failed'].value ?? 0
 
   let searchNotice: string | undefined
@@ -400,9 +431,9 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
     emphasis = 'attention'
   } else {
     headline = delivered == null ? `区间观测 ${eventsCount.toLocaleString('en-US')} 条` : `交付 ${d('activity.delivered')} 项任务`
-    if (blocked > 0 || reworked > 0 || qaFailed > 0 || auditFailed > 0) {
+    if (blocked > 0 || reworked > 0 || failures.length || auditFailed > 0) {
       emphasis = 'attention'
-      note = `阻塞 ${d('activity.blocked')} · 返工 ${d('activity.reworked')} · QA 失败 ${d('qa.failed')} · 审计失败 ${d('audit.failed')}`
+      note = [`阻塞 ${d('activity.blocked')}`, `返工 ${d('activity.reworked')}`, ...failures, `审计失败 ${d('audit.failed')}`].join(' · ')
     }
   }
 
@@ -410,7 +441,7 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
     {
       title: '交付与活动',
       rows: [
-        ['区间观测事件', d('events')],
+        ['全部来源的区间事件', d('events')],
         ['触及任务（去重）', d('activity.tasks')],
         ['已交付任务（去重）', d('activity.delivered')],
         ['实现提交次数', d('activity.submissions')],
@@ -425,11 +456,11 @@ export function presentReport(reading: ReportReading, search?: ActiveSearchMeta)
         ['重新规划 / 恢复', `${d('activity.replans')} / ${d('activity.restores')}`],
       ],
     },
+    ...tests,
     {
       title: 'QA 与历史审计',
       rows: [
-        ['QA 尝试次数', d('qa.attempts')],
-        ['测试通过 / 失败 / 跳过', `${d('qa.passed')} / ${d('qa.failed')} / ${d('qa.skipped')}`],
+        ...(!tests.length ? [['测试报告', '本周未采集'] as [string, string]] : []),
         ['审计通过 / 失败 / 待定', `${d('audit.passed')} / ${d('audit.failed')} / ${d('audit.pending')}`],
       ],
     },

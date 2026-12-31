@@ -87,6 +87,11 @@ test('interactive 3D, 2D and text alternatives at narrow widths, without motion'
     }
     await redraw(sample({series:[]},{measured_tokens:null,estimated_tokens:null,requests:null,unassigned_tokens:null}))
     assert.equal(await page.locator('#headline').textContent(),'Token 未知')
+    assert.equal(await page.locator('[data-key=session]').getAttribute('aria-pressed'),'true')
+    assert.equal(await page.locator('[data-key="数据"]').getAttribute('aria-pressed'),'true')
+    assert.doesNotMatch(await page.locator('.data-list').textContent(),/会话 1/)
+    await page.locator('[data-key=phase]').click()
+    await page.locator('[data-key="3D"]').click()
     assert.equal(await page.locator('.bar-keys button').count(),5)
     assert.equal(await page.locator('.chart svg .meter-side').count(),0)
     await capture('missing')
@@ -106,6 +111,9 @@ test('interactive 3D, 2D and text alternatives at narrow widths, without motion'
       {dimension:'phase',label:'audit',measured:1},{dimension:'phase',label:'plan',measured:0},
       ...Array.from({length:16},(_,i)=>({dimension:'session',label:String(i+1),measured:i?1:big-14}))]
     await redraw(sample({series},{measured_tokens:big+1,unassigned_tokens:0}))
+    assert.equal(await page.locator('[data-key=role]').getAttribute('aria-pressed'),'true')
+    await page.locator('[data-key=phase]').click()
+    await page.locator('[data-key="3D"]').click()
     assert.match(await page.locator('.bar-facts').first().textContent(),/9,000,000,000,000,000估算120（部分）/)
     await capture('range')
     await page.locator('[data-key="session"]').click()
@@ -124,7 +132,7 @@ test('only a confirmed partition and known families reach the frame', () => {
   assert.deepEqual(view.performance.split,{total:150,linked:125,rest:25})
   assert.deepEqual(view.performance.provider.bars.map(b=>b.measured),[115,20,15])
   assert.match(JSON.stringify(view.disclosures),/Codex · Claude Code · OpenCode/)
-  assert.match(present(sample({},{'meter.codex':1})).pages.performance.caption,/临时 Worker/)
+  assert.match(present(sample({},{'meter.codex':1})).pages.performance.caption,/Codex 请求实测/)
   assert.deepEqual(view.performance.model.bars.map(b=>b.title),['GPT-5 Codex','Opus','其他'])
   assert.doesNotMatch(JSON.stringify(view),/private-host/)
   assert.equal(present(sample()).pages.performance.performance.split,undefined)
