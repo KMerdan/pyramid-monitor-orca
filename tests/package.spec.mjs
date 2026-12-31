@@ -39,7 +39,7 @@ test('published artifact has only reviewed assets and no private or development 
     for (const { fileName } of imports) {
       const allowed = {
         'src/plan-types.ts': [],
-        'src/plan.ts': ['./indicators.ts', './plan-types.ts', './protocol.ts', './wire.ts'],
+        'src/plan.ts': ['./indicators.ts', './outcome.ts', './plan-types.ts', './protocol.ts', './wire.ts'],
         'src/plan-panel.ts': ['./activity.ts', './analytics.ts', './art.ts', './chart.ts', './markup.ts', './plan-types.ts', './view.ts', './workflow.ts'],
         'src/measurements.ts': ['./markup.ts', './plan-types.ts'],
         'src/workflow.ts': ['./measurements.ts', './activity.ts', './art.ts', './coverage.ts', './indicators.ts', './markup.ts', './plan-types.ts', './summary.ts'],

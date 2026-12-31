@@ -3,7 +3,7 @@ import { quality, performance } from './analytics.ts'
 import { timeline } from './activity.ts'
 import { workflow, next } from './workflow.ts'
 import { html, svg, glyph, time, hint } from './markup.ts'
-import { chart } from './chart.ts'
+import { chart, type ChartOptions } from './chart.ts'
 import type { Persona, Snapshot } from './plan-types.ts'
 import type { Page, Snapshot as Dashboard, WeeklyReport } from './view.ts'
 
@@ -18,6 +18,7 @@ let refresh: () => void
 let showReport: (target: HTMLElement | null) => void
 let report: WeeklyReport | undefined
 let updateChart: ReturnType<typeof chart> | undefined
+let chartOptions: ChartOptions = {}
 const canvas = document.createElement('div')
 const pages = [
   ['monitor', '监控', 'monitor'],
@@ -133,7 +134,7 @@ function highlights() {
     )
       latest.set(e.node, e)
   const first = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(zone.format(Date.parse(startUtc)))
-  slot.innerHTML = html`<h2>本周动态</h2>
+  slot.innerHTML = html`<h2>本周计划动态</h2>
     ${answer.omitted ? hint('仅展示最近事件中属于本周的部分。') : ''}
     <div class="daily">
       ${days.map(
@@ -191,15 +192,19 @@ function render(focus?: string, expanded = expandedDetails()) {
     }
     target.append(canvas)
     if (!updateChart)
-      updateChart = chart(canvas, data, (person) => {
-        if (person !== selected) {
+      updateChart = chart(
+        canvas,
+        data,
+        (person) => {
+          if (person === selected) return
           selected = person
           // Let the chart finish restoring its own keyboard selection.
           queueMicrotask(() => {
             if (current().route === 'performance') render(selector(document.activeElement))
           })
-        }
-      })
+        },
+        chartOptions,
+      )
   }
   const currentPage = current().route
   if (currentPage === 'performance' || currentPage === 'quality' || currentPage === 'monitor') {
@@ -229,22 +234,22 @@ function render(focus?: string, expanded = expandedDetails()) {
   }
 }
 
-// Only keep navigation while the service replaces a stale snapshot. No
-// definitions, measurements, chart or report content survives the gap.
-let interrupted: { id: string; revision: number; screens: Screen[]; role: Role } | undefined
+// Keep only navigation in memory during refresh or resync. Rebuild every
+// definition, chart and measurement from the next reading.
+let interrupted: { id: string; screens: Screen[]; role: Role; chartOptions: ChartOptions } | undefined
 
 export function selectCompactPage(page: Page) {
   if (interrupted) interrupted.screens = [{ route: page, filter: '' }]
 }
 
-export function clearPlan(resync = false): Page | undefined {
-  if (!resync) interrupted = undefined
+export function clearPlan(keepNavigation = false): Page | undefined {
+  if (!keepNavigation) interrupted = undefined
   if (!answer) return
-  if (resync) {
+  if (keepNavigation) {
     current().focus = selector(document.activeElement)
     current().scroll = window.scrollY
     current().expanded = expandedDetails()
-    interrupted = { id: answer.planId, revision: answer.revision, screens: history, role: selected }
+    interrupted = { id: answer.planId, screens: history, role: selected, chartOptions }
   }
   pending?.abort()
   showReport(null)
@@ -260,22 +265,44 @@ export function clearPlan(resync = false): Page | undefined {
   history = [home()]
   selected = 'plan'
   canvas.replaceChildren()
+  chartOptions = {}
   updateChart = undefined
   window.scrollTo(0, 0)
   return interrupted?.screens[0].route as Page | undefined
 }
 
-export function showPlan(data: Dashboard, refreshPanel: () => void, mountReport: typeof showReport) {
+function validRoute(plan: Snapshot, route: string) {
+  if (route.startsWith('node:')) return plan.monitor.items.some((n) => n.id === route.slice(5))
+  if (route.startsWith('handoff:')) return plan.paused.some((p) => p.node === route.slice(8))
+  if (route === 'paused') return plan.paused.length > 0
+  if (route === 'serial') return plan.serial.length > 0
+  if (route === 'parallel') return plan.suggested.length > 0
+  if (route === 'conflict') return plan.conflicts.length > 0
+  if (route === 'locked') return plan.blocked > 0
+  return true
+}
+
+export function showPlan(data: Dashboard, page: Page, refreshPanel: () => void, mountReport: typeof showReport) {
   if (!data.plan) return
-  if (answer && (answer.planId !== data.plan.planId || answer.revision !== data.plan.revision)) clearPlan()
-  const resume = interrupted?.id === data.plan.planId && interrupted?.revision === data.plan.revision
+  if (answer && answer.planId !== data.plan.planId) clearPlan()
+  const resume = interrupted?.id === data.plan.planId
   if (interrupted && resume) {
     history = interrupted.screens
     selected = interrupted.role
+    chartOptions = interrupted.chartOptions
+  } else if (!answer && !interrupted) {
+    // The sidebar can open on a summary before the first full plan arrives.
+    history = [{ route: page, filter: '' }]
   }
   interrupted = undefined
-  const active = resume ? current().focus : selector(document.activeElement)
-  const scroll = answer ? window.scrollY : (current().scroll ?? 0)
+  // Remove obsolete drill-downs anywhere in the back stack, including
+  // handoffs that ended while the task itself is still present.
+  const previous = current()
+  const plan = data.plan
+  history = history.filter(({ route }) => validRoute(plan, route))
+  const restore = resume || previous !== current()
+  const active = restore ? current().focus : selector(document.activeElement)
+  const scroll = restore ? (current().scroll ?? 0) : (answer ? window.scrollY : 0)
   answer = data.plan
   dashboard = data
   refresh = refreshPanel
@@ -284,16 +311,8 @@ export function showPlan(data: Dashboard, refreshPanel: () => void, mountReport:
   main.hidden = false
   main.setAttribute('aria-busy', 'false')
   document.body.classList.add('panes')
-  const route = current().route
-  if (
-    /^(node|handoff):/.test(route) &&
-    !answer.monitor.items.some((n) => n.id === route.slice(route.indexOf(':') + 1))
-  )
-    history = [home()]
   if (updateChart && data.pages.performance.performance) updateChart(data.pages.performance.performance)
-  render(active, resume ? current().expanded : undefined)
-  if (resume && updateChart && selected !== 'independent' && data.pages.performance.performance)
-    updateChart(data.pages.performance.performance, selected)
+  render(active, restore ? current().expanded ?? [] : undefined)
   window.scrollTo(0, scroll)
   void inspectSelection()
   announce.textContent = '已读取 ' + answer.project + '，图版本 ' + answer.graph

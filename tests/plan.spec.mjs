@@ -313,6 +313,102 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   assert.deepEqual(errors, [])
 })
 
+test('refresh keeps the current tab, chart choices and valid return path but never old task content', async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  page.setDefaultTimeout(3500)
+  const pending = { ...task, verification: 'pending' }
+  const metrics = { ...observed.metrics, verified: known(0) }
+  let full = present(parse({ ...observed, metrics, plan: { ...observed.plan, nodes: [pending, gate] } }))
+  let inspections = 0
+  await mount(page, (method) => {
+    if (method === 'inspectPlan') {
+      inspections++
+      return null
+    }
+    return full
+  }, { simulated: true })
+  const loc = (s) => page.locator('#plan ' + s)
+  const click = (s) => loc(s).first().click()
+  const refresh = async (graph, changes = {}) => {
+    full = { ...full, plan: { ...full.plan, graph, ...changes } }
+    await click('[data-nav=refresh]')
+    await loc('.foot').getByText('图 v' + graph, { exact: false }).waitFor()
+  }
+  await click('[data-page=quality]')
+  await click('[data-filter=gaps]')
+  await click('.test-log summary')
+  await refresh(4)
+  assert.equal(await loc('[data-page=quality]').getAttribute('aria-current'), 'page')
+  assert.equal(await loc('[data-filter=gaps]').getAttribute('aria-pressed'), 'true')
+  assert.ok(await loc('.test-log[open]').isVisible())
+  await click('[data-page=performance]')
+  await click('[data-persona=execute]')
+  await click('[data-key="2D"]')
+  await refresh(5, { revision: 2 })
+  assert.equal(await loc('[data-persona=execute]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  assert.equal(await loc('[data-key="2D"]').getAttribute('aria-pressed'), 'true')
+  await click('[data-key=session]')
+  await refresh(6)
+  assert.equal(await loc('[data-key=session]').getAttribute('aria-pressed'), 'true')
+  await click('[data-page=monitor]')
+  await click('.stat[data-level=implemented]')
+  await click('[data-filter=ok]')
+  await click('.metric .rows button')
+  await loc('.inspect-status').getByText('暂时无法核对', { exact: false }).waitFor()
+  const definitions = full.plan.definitions.map(d => ({ ...d, criteria: ['Updated condition'] }))
+  await refresh(7, { definitions })
+  await loc('.inspect-status').getByText('暂时无法核对', { exact: false }).waitFor()
+  assert.equal(inspections, 2)
+  assert.match(await loc('.content').innerText(), /Updated condition/)
+  assert.doesNotMatch(await page.locator('body').textContent(), /Required result/)
+  const monitor = { ...full.plan.monitor, items: full.plan.monitor.items.filter(n => n.id !== task.id) }
+  await refresh(8, { monitor })
+  assert.equal(await loc('[data-filter=ok]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('.inspect-status').count(), 0)
+  await page.keyboard.press('Escape')
+  await click('[data-page=quality]')
+  await refresh(9, { planId: 'PLAN-2' })
+  assert.equal(await loc('[data-page=monitor]').getAttribute('aria-current'), 'page')
+  await click('[data-page=performance]')
+  assert.equal(await loc('[data-persona=plan]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('[data-key="3D"]').getAttribute('aria-pressed'), 'true')
+})
+
+test('a tab selected on the initial summary survives the first full snapshot, but not a branch change', async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  page.setDefaultTimeout(3500)
+  let reading = present(parse({ ...wire, plan: undefined }))
+  await mount(page, () => reading, { simulated: true })
+  await page.locator('#compact [data-page=quality]').click()
+  reading = present(parse(observed))
+  await page.locator('#refresh').click()
+  await page.locator('#plan [data-page=quality][aria-current=page]').waitFor()
+  await page.locator('.test-log summary').click()
+  const next = Promise.withResolvers()
+  reading = next.promise
+  const cleared = await page.evaluate(() => {
+    window.changeWorkspace({ context: { workspaceId: 'new', branch: 'main' } })
+    return document.getElementById('plan').textContent
+  })
+  assert.equal(cleared, '')
+  next.resolve(present(parse(observed)))
+  await page.locator('#plan [data-page=monitor][aria-current=page]').waitFor()
+  await page.locator('#plan [data-page=quality]').click()
+  assert.equal(await page.locator('.test-log[open]').count(), 0)
+  const switchBranch = branch => page.evaluate(branch => {
+    window.changeWorkspace({ context: { workspaceId: 'new', branch } })
+  }, branch)
+  await switchBranch('main')
+  assert.equal(await page.locator('#plan [data-page=quality]').getAttribute('aria-current'), 'page')
+  await switchBranch('other')
+  await page.locator('#plan [data-page=monitor][aria-current=page]').waitFor()
+})
+
 test('resync keeps only navigation for the same plan and clears it on a workspace change', async (t) => {
   const browser = await chromium.launch()
   t.after(() => browser.close())
@@ -370,4 +466,28 @@ test('resync keeps only navigation for the same plan and clears it on a workspac
   await loc('#plan [data-page=monitor][aria-current=page]').waitFor()
   await loc('#plan [data-page=performance]').click()
   assert.equal(await loc('[data-persona=plan]').getAttribute('aria-pressed'), 'true')
+})
+
+test('worker-only measurements stay scoped and never duplicate the host ledger', () => {
+  const subtotal = {
+    'worker.total_tokens': known(1234), 'worker.turns': known(2), 'worker.input_tokens': known(1100),
+    'worker.cached_input_tokens': known(700), 'worker.output_tokens': known(134),
+    'worker.reasoning_output_tokens': known(12), 'meter.codex': known(1), 'meter.worker': known(1),
+  }
+  const alone = present(parse({ ...wire, metrics: { ...subtotal, estimated_tokens: known(900) } }))
+  assert.equal(alone.plan.usage, '本体 · 1,234')
+  assert.match(alone.plan.usageNote, /2 轮.*1,234.*含缓存 700.*含推理 12.*\/hooks/)
+  const page = alone.pages.performance
+  assert.equal(page.headline, '1,234 Token')
+  assert.equal(page.performance.measured, '1,234')
+  assert.equal(page.performance.split, undefined)
+  assert.equal(page.performance.provider.bars[0].measured, 1234)
+  assert.equal(page.disclosures[1].lines[0][1], '1,100')
+  const both = present(parse({ ...wire, metrics: { ...wire.metrics, ...subtotal } }))
+  assert.equal(both.plan.usage, '150')
+  assert.match(both.plan.usageNote, /可能重叠/)
+  assert.equal(both.pages.performance.headline, '150 Token')
+  assert.equal(both.pages.performance.disclosures[1].lines[0][1], '未知')
+  assert.equal(present(parse({ ...wire, metrics: { ...subtotal, 'worker.turns': known(0) } })).plan.usage, undefined)
+  assert.equal(present(parse({ ...wire, metrics: { ...subtotal, 'worker.total_tokens': known(1233) } })).plan.usage, undefined)
 })

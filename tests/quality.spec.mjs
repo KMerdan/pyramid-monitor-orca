@@ -66,6 +66,11 @@ test('Quality can be inspected with a keyboard without executing anything', asyn
       assert.equal(await page.locator('main button').count(),4)
       const evidence=page.locator('details[data-key="quality-evidence"] summary')
       await evidence.focus()
+      if (gate !== 'passed') {
+        assert.ok(await page.locator('details[data-key="quality-evidence"][open]').isVisible())
+        await page.keyboard.press('Enter')
+        assert.equal(await page.locator('details[open]').count(),0)
+      }
       await page.keyboard.press('Enter')
       assert.match(await page.locator('details[open]').innerText(),missing?/缺少引用/:/QA-012345678901234567890123/)
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width)

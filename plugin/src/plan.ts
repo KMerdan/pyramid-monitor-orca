@@ -1,4 +1,5 @@
 import { check, fields, key } from './wire.ts'
+import { workerUsage, number } from './outcome.ts'
 import { workTime } from './indicators.ts'
 import type { Reading } from './protocol.ts'
 import type { Activity, Coverage, Snapshot, Inspection } from './plan-types.ts'
@@ -211,18 +212,26 @@ function usageStatus({ metrics: m }: Reading) {
   const requests = m.get('requests')?.value
   const n = m.get('receipts')?.value
   const pieces: string[] = []
+  const worker = workerUsage(m)
+  if (worker) {
+    pieces.push(`本计划 Codex 执行共观测到 ${worker.turns} 轮，实测 ${number(m, 'worker.total_tokens')} Token。`)
+    pieces.push(`输入 ${worker.input.toLocaleString('en-US')}（含缓存 ${worker.cached.toLocaleString('en-US')}），输出 ${worker.output.toLocaleString('en-US')}（含推理 ${worker.reasoning.toLocaleString('en-US')}）。`)
+    if (measured?.value != null) pieces.push('与请求计数可能重叠，分开显示。')
+  } else if (m.get('meter.worker')?.value === 1) {
+    pieces.push('尚未收到本计划的 Codex 执行用量。')
+  }
   if (measured?.value != null) {
     pieces.push('仅统计已观测的请求' + (requests != null ? '（' + requests + ' 次）' : '') + '。')
     if (m.get('unassigned_tokens')?.value) pieces.push('无法匹配本计划的用量保留在未归因。')
   } else if (hook || history) {
     pieces.push('当前工作树尚无可核对的请求计数。')
-  } else {
+  } else if (!worker) {
     pieces.push('尚未启用请求计数或历史用量。')
   }
   if (hook) {
     pieces.push('已接入 Codex 计数目录。')
     if (!history && measured?.value == null)
-      pieces.push('请在 Codex /hooks 核对计数命令，等待此工作树的新请求。')
+      pieces.push('请在 Codex /hooks 核对 Pyramid Monitor 的信任状态，再等待此工作树的新请求。')
   }
   if (receipts) pieces.push(n != null ? '已读取 ' + n + ' 份计划回执。' : '计划回执已启用。')
   if (measured?.state === 'partial' || m.get('meter.incomplete')?.value === 1)
@@ -346,7 +355,9 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
               : count('qa_failed')! + count('qa_passed')!,
         }
       : undefined
-  const reading = data.metrics.get('measured_tokens')
+  const host = data.metrics.get('measured_tokens')
+  const worker = host?.value == null && workerUsage(data.metrics)
+  const reading = worker ? worker.total : host
   const measured = reading?.value
   const estimate = data.metrics.get('estimated_tokens')?.value
   return {
@@ -411,7 +422,7 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
       )?.attempts,
     usage:
       measured != null
-        ? (reading?.state === 'partial' ? '部分 · ' : '') + measured.toLocaleString('en-US')
+        ? (worker ? '本体 · ' : '') + (reading?.state === 'partial' ? '部分 · ' : '') + measured.toLocaleString('en-US')
         : estimate != null
           ? '≈ ' + estimate.toLocaleString('en-US')
           : undefined,

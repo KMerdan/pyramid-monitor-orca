@@ -84,6 +84,18 @@ numbers identify positions in this snapshot only. Up to 16 sessions can be
 shown, with a count for additional sessions. See 用量来源 for shared
 turns and other-plan links where Monitor has those counts.
 
+With a runtime and `-activity DIR`, a compatible Monitor can also show the
+measured subtotal of Codex workers for the current plan. The subtotal
+includes input, cached input, output and reasoning. If request counts exist,
+the panel shows worker counts separately because both sources can describe
+the same turn. Otherwise the plan subtotal takes precedence over estimates.
+A receipt alone provides no token count. For ordinary Codex conversations,
+review the configured command in `/hooks` and wait for a new request.
+
+A manual refresh or short reconnection keeps navigation within the same
+workspace and plan. Details are read again, including the selected week
+and time zone. Switching workspaces clears the previous selection.
+
 ## Weekly report
 
 The 周报 tab reads historical intervals through Monitor's v1 `monitor.report`
@@ -93,6 +105,11 @@ is rendered separately from the independent status observed by the cutoff and
 its 12-hex Git HEAD prefix. Historical audits never assert approval for an
 observed checkout.
 
+- Published CI tests, reports linked to the coverage gate at collection time
+  and independent measurements appear separately when observed. Independent
+  measurements count the last observed attempt per run in the interval and
+  cannot satisfy a gate. A missing source supplies no zeros. Plan-wide worker
+  totals have no weekly clock and stay out of the historical report.
 - Choose the week with 上一周, 下一周, the start date picker or 最近活跃周, and
   set an explicit IANA time zone (never `Local`). Calendar dates follow local
   civil time across daylight saving transitions (for example, 167 hours across

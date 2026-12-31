@@ -1,6 +1,6 @@
 import type { Dimension, Series } from './insights.ts'
 import type { Reading } from './protocol.ts'
-import { number } from './outcome.ts'
+import { number, workerUsage } from './outcome.ts'
 import type { Bar, View } from './view.ts'
 
 const phases: Record<string, string> = {
@@ -129,10 +129,14 @@ function build(dimension: Dimension, data: Reading) {
 
 export function performanceView(data: Reading): View | undefined {
   const { metrics: m, insights: facts, freshness } = data
-  if (!facts && !m.has('measured_tokens.plan') && !m.has('requests') && !m.has('pyramid_tokens')) return
+  if (!facts && !m.has('measured_tokens.plan') && !m.has('requests') && !m.has('pyramid_tokens') && !m.has('worker.total_tokens')) return
   const phases = build('phase', data)
   const n = (k: string) => number(m, k)
-  const measured = m.get('measured_tokens')
+  const host = m.get('measured_tokens')
+  const worker = workerUsage(m)
+  const fallback = host?.value == null && worker
+  const measured = fallback ? fallback.total : host
+  const tokens = (key: string) => n((fallback ? 'worker.' : '') + key)
   const estimate = m.get('estimated_tokens')
   const primary = measured?.value != null ? measured : estimate
   const mark = measured?.value != null ? '实测' : estimate?.value != null ? '估算' : '用量未知'
@@ -141,7 +145,7 @@ export function performanceView(data: Reading): View | undefined {
   const topValue = measured?.value != null ? top?.measured : top?.estimate
   const partial = primary?.state === 'partial'
   const attribution = n('unassigned_tokens')
-  const total = measured?.value
+  const total = host?.value
   const linked = m.get('pyramid_tokens')?.value
   const rest = m.get('unassigned_tokens')?.value
   // Only show a partition confirmed by the daemon. Older responses can
@@ -150,7 +154,9 @@ export function performanceView(data: Reading): View | undefined {
     total != null && linked != null && rest != null && linked + rest === total
       ? { total, linked, rest }
       : undefined
-  const provider = measuredGroup(data, 'provider', providers)
+  const provider = fallback
+    ? { bars: [{ title: 'Codex', measured: fallback.total.value!, measuredPartial: partial }], lead: 'Codex' }
+    : measuredGroup(data, 'provider', providers)
   const model = measuredGroup(data, 'model', families)
   const sources: [string, string][] = []
   const history = Object.entries(providers)
@@ -167,7 +173,15 @@ export function performanceView(data: Reading): View | undefined {
     )
     if (incomplete) sources.push(['部分记录未采用', '来源读取不完整或存在冲突'])
   }
-  const scope = history.length ? '工作树实测' : hook ? 'Codex 请求实测' : '工作树实测'
+  if (worker) {
+    sources.push(['本计划 Codex 执行', n('worker.total_tokens') + ' Token · ' + n('worker.turns') + ' 轮'])
+    sources.push(['范围说明', fallback ? '仅本计划已计量的执行轮次' : '可能与请求计数重叠，单列且不累加'])
+  } else if (m.get('meter.worker')?.value === 1) {
+    sources.push(['本计划 Codex 执行', '尚未收到执行用量'])
+  }
+  if (hook && host?.value == null && !history.length)
+    sources.push(['普通会话', '在 Codex /hooks 核对 Pyramid Monitor 的信任状态，等待新请求'])
+  const scope = fallback ? '本计划 Codex 执行实测' : history.length ? '工作树实测' : hook ? 'Codex 请求实测' : '工作树实测'
   const lead =
     top && topValue != null && topValue > 0
       ? top.title + mark + '最多 · ' + headline(topValue)
@@ -179,10 +193,11 @@ export function performanceView(data: Reading): View | undefined {
         : main == null
           ? '未计量'
           : (measured?.value == null ? '估算用量' : scope) + (partial ? ' · 部分' : ''),
-    marker: m.get('requests')?.value == null ? undefined : n('requests') + ' 次请求',
+    marker: fallback ? n('worker.turns') + ' 轮执行' : m.get('requests')?.value == null ? undefined : n('requests') + ' 次请求',
     headline: main == null ? 'Token 未知' : headline(main) + ' Token',
-    note:
-      main == null && incomplete
+    note: fallback
+      ? '仅统计本计划已计量的执行轮次'
+      : main == null && incomplete
         ? '来源读取不完整，查看用量来源'
         : split
           ? split.linked === 0 && split.total > 0
@@ -205,7 +220,7 @@ export function performanceView(data: Reading): View | undefined {
       session: build('session', data),
       hidden: facts?.hiddenSessions,
       estimated: n('estimated_tokens'),
-      measured: n('measured_tokens'),
+      measured: fallback ? n('worker.total_tokens') : n('measured_tokens'),
     },
     disclosures: [
       {
@@ -221,7 +236,7 @@ export function performanceView(data: Reading): View | undefined {
                 ['未归因', '普通会话或没有唯一匹配的请求'],
               ] as [string, string][])
             : []),
-          ['实测 Token', n('measured_tokens')],
+          [worker ? '请求实测 Token' : '实测 Token', n('measured_tokens')],
           ['估算 Token', n('estimated_tokens')],
           ['文档规模', n('document_tokens')],
           ['未归因实测', attribution],
@@ -236,13 +251,13 @@ export function performanceView(data: Reading): View | undefined {
       },
       {
         key: 'tokens',
-        title: '输入与输出',
+        title: fallback ? '本计划执行的输入与输出' : '输入与输出',
         hint: '缓存与推理',
         lines: [
-          ['输入', n('input_tokens')],
-          ['其中缓存读取', n('cached_input_tokens')],
-          ['输出', n('output_tokens')],
-          ['其中推理', n('reasoning_output_tokens')],
+          ['输入', tokens('input_tokens')],
+          ['其中缓存读取', tokens('cached_input_tokens')],
+          ['输出', tokens('output_tokens')],
+          ['其中推理', tokens('reasoning_output_tokens')],
           ['口径', '缓存读取计入输入，推理计入输出。未知表示缺少记录。'],
         ],
       },

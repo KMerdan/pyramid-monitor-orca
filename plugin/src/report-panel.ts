@@ -33,7 +33,7 @@ const reportErrors: Record<Exclude<ReportReply['kind'], 'report'>, [string, stri
 export type ReportController = {
   mount: (active?: boolean) => void
   unmount: () => void
-  reset: () => void
+  reset: (keepSelection?: boolean) => void
   setState: (state: ReportState) => void
 }
 
@@ -476,9 +476,12 @@ export function createReportPanel(
       mounted = false
       container.replaceChildren()
     },
-    reset() {
+    reset(keepSelection = false) {
       currentReport = undefined
-      selectedStart = undefined
+      if (!keepSelection) {
+        selectedStart = undefined
+        timeZone = detectTimeZone()
+      }
       lastRequest = undefined
       copyStatus = ''
       fallbackOpen = false

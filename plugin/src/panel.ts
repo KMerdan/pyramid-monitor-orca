@@ -1,7 +1,7 @@
 import { clearPlan, showPlan, reportChanged, selectCompactPage } from './plan-panel.ts'
 import { showQuality } from './quality-panel.ts'
 import { createReportPanel } from './report-panel.ts'
-import { chart } from './chart.ts'
+import { chart, type ChartOptions } from './chart.ts'
 import { artwork } from './art.ts'
 import type { Disclosure, Page, PanelReply, ReportReply, ReportRequest, Snapshot } from './view.ts'
 
@@ -30,7 +30,10 @@ const messages = {
   loading: ['正在读取工作区…', ''],
 }
 let snapshot: Snapshot | undefined
+let planId: string | undefined
 let updateChart: ReturnType<typeof chart> | undefined
+let chartOptions: ChartOptions = {}
+let openSections: string[] = []
 let page: Page = 'monitor'
 let pending: AbortController | undefined
 let reportPending: AbortController | undefined
@@ -46,12 +49,12 @@ const reportPanel = createReportPanel(
   reportChanged,
 )
 
-function cancelReport(resetView = false) {
+function cancelReport(resetView = false, keepSelection = false) {
   reportSequence++
   reportPending?.abort()
   reportPending = undefined
   if (resetView) {
-    reportPanel.reset()
+    reportPanel.reset(keepSelection)
     reportChanged()
   }
 }
@@ -87,12 +90,23 @@ async function loadReport(request: ReportRequest) {
   }
 }
 
-function clear(reason: keyof typeof messages) {
-  page = clearPlan(reason === 'resync') ?? page
+function clear(reason: keyof typeof messages, keepNavigation = false) {
+  if (!keepNavigation) {
+    planId = undefined
+    chartOptions = {}
+    openSections = []
+    page = 'monitor'
+  } else if (snapshot && !snapshot.plan) {
+    openSections = Array.from(
+      element('disclosures').querySelectorAll<HTMLElement>('details[open]'),
+      (entry) => entry.dataset.key!,
+    )
+  }
+  page = clearPlan(keepNavigation) ?? page
   snapshot = undefined
   updateChart = undefined
   set('omission', '')
-  cancelReport(true)
+  cancelReport(true, keepNavigation)
   reportPanel.unmount()
   element('dashboard').hidden = true
   element('live-view').hidden = false
@@ -136,6 +150,7 @@ function disclosures(items: Disclosure[]) {
     const key = page + '-' + item.key
     const details = old.get(key) ?? document.createElement('details')
     details.dataset.key = key
+    if (openSections.includes(key)) details.open = true
     const summary = details.querySelector('summary') ?? document.createElement('summary')
     summary.replaceChildren(textTag('span', item.title), textTag('small', item.hint))
     const body = document.createElement('div')
@@ -148,6 +163,7 @@ function disclosures(items: Disclosure[]) {
     return details
   })
   const restore = root.contains(active)
+  openSections = []
   root.replaceChildren(...next)
   if (restore && active instanceof HTMLElement) {
     const target = active.isConnected ? active : buttons.find((b) => b.dataset.page === page)
@@ -159,6 +175,7 @@ function render(data: Snapshot) {
   if (data.plan) {
     return showPlan(
       data,
+      page,
       () => void refresh(),
       (target) => {
         if (target) {
@@ -173,7 +190,7 @@ function render(data: Snapshot) {
       },
     )
   }
-  page = clearPlan(data.freshness === '历史快照' || data.freshness === '时效未知') ?? page
+  page = clearPlan(!!data.omission || data.freshness === '历史快照' || data.freshness === '时效未知') ?? page
   element('omission').hidden = !data.omission
   set('omission', data.omission ?? '')
   element('empty').hidden = true
@@ -238,7 +255,7 @@ function render(data: Snapshot) {
     updateChart = undefined
     graph.replaceChildren()
   } else if (updateChart) updateChart(view.performance)
-  else updateChart = chart(graph, view.performance)
+  else updateChart = chart(graph, view.performance, undefined, chartOptions)
   if (page === 'monitor') element('breakdown').prepend(prism)
   else prism.remove()
   element('rows').replaceChildren(
@@ -273,15 +290,16 @@ function delay(ms: number, signal: AbortSignal) {
   })
 }
 
-async function refresh() {
+async function refresh(workspaceChanged = false) {
   pending?.abort()
   const operation = new AbortController()
   const { signal } = operation
   pending = operation
   element('panel').setAttribute('aria-busy', 'true')
-  clear('loading')
+  clear('loading', !workspaceChanged)
   let method: 'readPanel' | 'followPanel' = 'readPanel'
   let retry = 250
+  let rechecks = 0
   while (!signal.aborted) {
     let reply: PanelReply
     try {
@@ -291,20 +309,33 @@ async function refresh() {
       reply = { kind: 'restart' }
     }
     if (signal.aborted) return
+    // Orca may deliver a change before readContext, list and the published
+    // route agree. Keep a blank loading screen for a bounded initial retry.
+    // A revoked or removed live binding must still disappear immediately.
+    if (
+      method === 'readPanel' &&
+      (reply.kind === 'workspace' || reply.kind === 'unregistered') &&
+      rechecks < 3
+    ) {
+      await delay(250 * 2 ** rechecks++, signal)
+      continue
+    }
     element('panel').setAttribute('aria-busy', 'false')
     method = 'followPanel'
     if (reply.kind === 'snapshot') {
       retry = 250
-      if (snapshot?.plan?.planId !== reply.plan?.planId || snapshot?.plan?.revision !== reply.plan?.revision)
-        cancelReport(true)
+      const nextPlan = reply.plan?.planId ?? (reply.omission ? reply.project : undefined)
+      if (planId && nextPlan && planId !== nextPlan) clear('loading')
+      else if (snapshot && snapshot.plan?.revision !== reply.plan?.revision) cancelReport(true, true)
+      if (nextPlan) planId = nextPlan
       snapshot = reply
       render(reply)
     } else if (reply.kind === 'restart' || reply.kind === 'unavailable') {
-      clear('unavailable')
+      clear(reply.kind === 'restart' ? 'resync' : 'unavailable', true)
       if (reply.kind === 'restart') method = 'readPanel'
       await delay(retry, signal)
       retry = Math.min(4000, retry * 2)
-    } else if (reply.kind === 'resync') clear('resync')
+    } else if (reply.kind === 'resync') clear('resync', true)
     else if (reply.kind !== 'steady') return clear(reply.kind)
   }
 }
@@ -320,22 +351,18 @@ for (const button of buttons) {
   })
 }
 element('refresh').addEventListener('click', () => {
-  if (page === 'report') cancelReport(true)
   void refresh()
 })
 const listener = orca.on('workspace.changed', ({ context }) => {
   const key = JSON.stringify([context?.workspaceId, context?.branch])
   if (key === scope) return
   scope = key
-  page = 'monitor'
-  cancelReport(true)
-  void refresh()
+  void refresh(true)
 })
 window.addEventListener(
   'pagehide',
   () => {
     pending?.abort()
-    cancelReport(true)
     listener.dispose()
     clear('loading')
   },

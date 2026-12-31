@@ -288,6 +288,21 @@ test('scope changes during host lookup retire prior work before any connection',
   assert.deepEqual(s.active(), ['wt_a'])
 })
 
+test('a newly announced workspace cannot be diagnosed from the previous context', async t => {
+  const s = await service(t)
+  s.publish([s.routes[1]])
+  // The host still returns A from readContext even though B was announced.
+  s.host.change({ workspaceId: s.rows[1].id, branch: 'private' })
+  assert.deepEqual(await s.host.request('readPanel', null), { kind: 'workspace' })
+  assert.deepEqual(s.host.calls, ['workspace.readContext'])
+  assert.deepEqual(s.trace, [])
+  s.focus(1)
+  const current = s.host.request('readPanel', null)
+  await s.bind('wt_b', 11, 's1')
+  scoped(await current, 11)
+  assert.deepEqual(s.active(), ['wt_b'])
+})
+
 test('an unresolved or unsafe endpoint cannot trigger registration or connection', async t => {
   const s = await service(t)
   const read = () => s.host.request('readPanel', null)

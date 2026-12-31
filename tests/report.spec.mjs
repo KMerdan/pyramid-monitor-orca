@@ -140,6 +140,23 @@ test('DST calendar boundaries, weekly report JSON semantics and Markdown match M
   assert.equal(md, goldenNewYorkMarkdown)
   assert.doesNotMatch(md, /worktree_id|cursor|\/Users\/|\/home\/|session-|PRIVATE/)
 
+  const extended = sampleReportReading()
+  for (const [key, value] of Object.entries({
+    'core_qa.attempts': 2, 'core_qa.passed': 12, 'core_qa.failed': 1, 'core_qa.skipped': 1,
+    'measured_qa.runs': 1, 'measured_qa.attempts': 3, 'measured_qa.passed': 14, 'measured_qa.failed': 0,
+    'measured_qa.skipped': 0, 'measured_qa.private': 99123,
+  })) extended.metrics.set(key, { state: 'known', value })
+  const combined = presentReport(extended)
+  assert.match(combined.markdown, /## Core test reports[\s\S]*Attempts 2, passed 12, failed 1, skipped 1\n\n## Independent test reports[\s\S]*Runs 1, observed attempts 3, passed 14, failed 0, skipped 0\n\n## Current status/)
+  assert.doesNotMatch(combined.markdown, /99123/)
+  assert.equal(combined.activity.find((s) => s.title === '门槛关联测试').rows[1][1], '12 / 1 / 1')
+  assert.equal(combined.activity.find((s) => s.title === '独立测试 · 不计入验收').rows[1][1], '14 / 0 / 0')
+  for (const field of ['attempts', 'passed', 'failed', 'skipped'])
+    extended.metrics.set('qa.' + field, { state: 'unavailable', value: null, reason: 'not_collected' })
+  assert.ok(!presentReport(extended).activity.some((s) => s.title === 'CI 测试'))
+  extended.metrics.delete('measured_qa.failed')
+  assert.doesNotMatch(presentReport(extended).markdown, /Independent test reports/)
+
   // Quiet week + partial telemetry + unknown freshness projections.
   const quiet = presentReport(sampleReportReading(
     { freshness: 'unknown', asOf: '2026-03-16T05:00:00Z', window: { start: '2026-03-09', end: '2026-03-16', time_zone: 'America/New_York' } },

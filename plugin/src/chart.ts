@@ -2,6 +2,14 @@ import type { Bar, Performance } from './view.ts'
 
 type Axis = 'phase' | 'role' | 'session' | 'provider' | 'model'
 type Mode = '3D' | '2D' | '数据'
+// Safe to carry across a refresh. Session positions, labels, DOM and
+// measurements belong to one reading and stay inside the chart itself.
+export type ChartOptions = {
+  axis?: Axis
+  mode?: Mode
+  rotation?: { angle: number }
+  persona?: Bar['persona']
+}
 const labels: Record<Axis, string> = {
   phase: '阶段',
   role: '角色',
@@ -190,8 +198,9 @@ export function chart(
   root: HTMLElement,
   data: Performance,
   choose?: (key: NonNullable<Bar['persona']>) => void,
+  options: ChartOptions = {},
 ) {
-  const rotation = { angle: Math.PI / 4 }
+  const rotation = (options.rotation ??= { angle: Math.PI / 4 })
   // Sessions without a workflow link should still open on useful evidence.
   const preferred = (p: Performance): Axis =>
     p.split?.linked === 0 && p.split.total > 0
@@ -201,11 +210,12 @@ export function chart(
           ? 'session'
           : 'phase'
       : 'phase'
-  let axis: Axis = preferred(data)
-  let picked = false
+  const available = (key: Axis) => (key !== 'provider' && key !== 'model') || data[key].bars.length > 0
+  let axis: Axis = options.axis && available(options.axis) ? options.axis : preferred(data)
+  let picked = options.axis === axis
   let unassigned = false
   let chosen: Bar['persona']
-  let mode: Mode = '3D'
+  let mode: Mode = options.mode ?? '3D'
   let selection = 0
   function selectLead() {
     selection = Math.max(
@@ -222,6 +232,9 @@ export function chart(
       chosen = undefined
       choose?.(person)
     }
+    options.axis = picked ? axis : undefined
+    options.mode = mode
+    options.persona = chosen ?? (choose && axis === 'role' ? person : undefined)
     const offset = Math.floor(selection / 5) * 5
     const slice = bars.slice(offset, offset + 5)
     const panel = el('div', 'chart')
@@ -241,7 +254,7 @@ export function chart(
     axes.setAttribute('role', 'group')
     axes.setAttribute('aria-label', '统计维度')
     for (const key of Object.keys(labels) as Axis[]) {
-      if ((key === 'provider' || key === 'model') && !data[key].bars.length) continue
+      if (!available(key)) continue
       axes.append(
         button(key, labels[key], axis === key, () => {
           picked = true
@@ -396,8 +409,7 @@ export function chart(
       target?.focus({ preventScroll: true })
     }
   }
-  draw()
-  return (next: Performance, persona?: Bar['persona']) => {
+  function update(next: Performance, persona?: Bar['persona']) {
     persona ??= chosen
     if (persona) {
       chosen = persona
@@ -419,7 +431,7 @@ export function chart(
     const focus = active instanceof HTMLElement && root.contains(active) ? active.dataset.key : undefined
     const title = data[axis].bars[selection]?.title
     data = next
-    if (!picked || ((axis === 'provider' || axis === 'model') && !data[axis].bars.length)) {
+    if (!picked || !available(axis)) {
       axis = preferred(data)
       selectLead()
       draw(focus)
@@ -429,4 +441,7 @@ export function chart(
     if (selection < 0) selectLead()
     draw(focus)
   }
+  if (options.persona) update(data, options.persona)
+  else draw()
+  return update
 }

@@ -95,7 +95,7 @@ export default function activate(api: OrcaWorkerApi) {
   async function next(watch: Watch): Promise<PanelReply> {
     const { signal } = watch.controller
     if (!watch.stream && watch.queued === undefined) {
-      const binding = await resolveBinding(api, signal)
+      const binding = await resolveBinding(api, signal, currentFocus)
       if (signal.aborted) return restart
       if (typeof binding === 'string') return { kind: binding }
       if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
@@ -108,7 +108,7 @@ export default function activate(api: OrcaWorkerApi) {
     // Check again before delivery and at every heartbeat, including a
     // replaced checkout or a route revoked while the socket was quiet.
     if (typeof watch.queued !== 'string') {
-      const current = await resolveBinding(api, signal)
+      const current = await resolveBinding(api, signal, currentFocus)
       if (signal.aborted) return restart
       if (typeof current === 'string') {
         watch.stream?.()
@@ -191,12 +191,12 @@ export default function activate(api: OrcaWorkerApi) {
       watch.inspection?.abort()
       watch.inspection = operation
       signal.addEventListener('abort', abort, { once: true })
-      const current = await resolveBinding(api, operation.signal)
+      const current = await resolveBinding(api, operation.signal, currentFocus)
       if (typeof current === 'string' || !sameBinding(current, watch.binding) || watch.reading !== initial)
         return null
       const result = await inspectPlan(current, initial.cursor, target, initial.plan, operation.signal)
       if (operation.signal.aborted || !result) return null
-      const latest = await resolveBinding(api, operation.signal)
+      const latest = await resolveBinding(api, operation.signal, currentFocus)
       if (
         operation.signal.aborted ||
         typeof latest === 'string' ||
@@ -257,7 +257,7 @@ export default function activate(api: OrcaWorkerApi) {
     const abort = () => cancelReport(panel.id, controller)
     signal.addEventListener('abort', abort, { once: true })
     try {
-      const binding = await resolveBinding(api, controller.signal)
+      const binding = await resolveBinding(api, controller.signal, currentFocus)
       if (controller.signal.aborted) return restart
       if (typeof binding === 'string') return { kind: binding }
       if (currentFocus !== undefined && currentFocus !== binding.focus) return restart
@@ -266,7 +266,7 @@ export default function activate(api: OrcaWorkerApi) {
       if (controller.signal.aborted) return restart
       if (outcome.kind !== 'report') return outcome
       // Re-verify scope binding before returning a historical report.
-      const current = await resolveBinding(api, controller.signal)
+      const current = await resolveBinding(api, controller.signal, currentFocus)
       if (controller.signal.aborted) return restart
       if (typeof current === 'string') return { kind: current }
       if (!sameBinding(current, binding) || observed !== watches.get(panel.id)) return restart
