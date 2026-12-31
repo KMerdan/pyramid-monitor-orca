@@ -162,12 +162,12 @@ export function performanceView(data: Reading): View | undefined {
   if (history.length || hook || receipts) {
     sources.push(
       ['会话历史', history.join(' · ') || '未启用'],
-      ['临时 Worker', hook ? '已选取 Codex 计数' : '未启用'],
+      ['请求计数', hook ? '已选取 Codex 计数' : '未启用'],
       ['计划回执', receipts ? '已启用' : '未启用'],
     )
     if (incomplete) sources.push(['部分记录未采用', '来源读取不完整或存在冲突'])
   }
-  const scope = history.length ? '工作树实测' : hook ? '临时 Worker 实测' : '工作树实测'
+  const scope = history.length ? '工作树实测' : hook ? 'Codex 请求实测' : '工作树实测'
   const lead =
     top && topValue != null && topValue > 0
       ? top.title + mark + '最多 · ' + headline(topValue)

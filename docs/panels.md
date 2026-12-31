@@ -33,6 +33,19 @@ Pyramid Task 5.3.0 does not establish a current line-coverage verdict.
 A missing threshold, test count or joint decision remains unknown.
 Only the runtime can enforce a gate. This panel never runs tests.
 
+With the optional `measurements` capability the detail panel can also show
+reports explicitly imported by `pyramid.py measure`. The latest test run
+and coverage run may differ. Each retains its own time, attempt, task link
+and report reference. The coverage denominator covers only files in the
+LCOV report. The changed-line view further limits it to lines changed from
+the displayed Git base. Expand the sample to see relative paths and lines.
+Neither view supplies a formal acceptance verdict.
+
+The historical test section shows each verified log round under its task.
+A retry, a deliberately failing case or a repeated run can test the same
+behavior. Never add the rounds. A task link opens its underlying details.
+A stale or invalid import does not hide independent log history.
+
 ## Performance
 
 The first number is the worktree's observed total or, when no measured
@@ -46,7 +59,11 @@ phase bars.
 Use 用量来源 to see the daemon's explicitly selected inputs and missing
 evidence. 输入与输出 lists cached reads within inputs and reasoning within
 outputs. Unknown subsets can coexist with a known total. The worker has
-no access to the history locations through this protocol. Configure
+no access to the history locations through this protocol. The detail
+panel distinguishes an enabled counter directory from observed requests.
+Plan receipts support attribution and cannot supply token counts alone.
+Check the current worktree and the reviewed Codex hook when new requests
+do not appear. Configure
 [history inputs in Monitor](https://github.com/KMerdan/pyramid-monitor/tree/main/adapter/history)
 separately from the temporary worker hook.
 

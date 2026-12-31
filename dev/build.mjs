@@ -11,6 +11,7 @@ const files = [
   'src/workflow.ts',
   'src/summary.ts',
   'src/analytics.ts',
+  'src/measurements.ts',
   'src/activity.ts',
   'src/indicators.ts',
   'src/coverage.ts',

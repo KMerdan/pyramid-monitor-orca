@@ -21,6 +21,23 @@ function ring(percent: number | null) {
 
 function assurance(view: Snapshot, qualityHighlighted: boolean) {
   const c = view.coverage
+  const observed = view.measurements?.runs?.find((r) => r.coverage)
+  const lines = observed?.coverage
+  if (!c && lines && lines.total) {
+    const percent = Math.floor((1000 * lines.covered) / lines.total) / 10
+    return html`<button class="reading assurance" data-tone="neutral" data-nav="quality">
+      <span class="reading-title"
+        >${glyph('gate')}${lines.scope === 'changed' ? '变更行覆盖率' : '报告行覆盖率'}${glyph('next')}</span
+      >
+      <span class="reading-core"
+        ><b>${percent}<small>%</small></b
+        >${ring(percent)}</span
+      >
+      <span class="reading-note"
+        >${observed?.task ? '任务报告' : '独立测量'} · ${lines.covered} / ${lines.total} 行</span
+      >
+    </button>`
+  }
   const signal = qualitySignal(view, qualityHighlighted)
   const percent = c ? coveragePercent(c) : null
   const measured = c && percent !== null

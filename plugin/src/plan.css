@@ -2265,4 +2265,61 @@ nav [aria-current='page'] .ico {
   .additional summary small { color:var(--muted); margin-left:auto }
   .usage .chart-hint { color:var(--muted) }
   .usage .chart-tools { flex-wrap:wrap }
+  .report-run, .log-groups {
+    min-inline-size: 0;
+    background: var(--raised);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding-inline: 13px;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .report-run {
+    display: grid;
+    gap: 10px;
+    padding-block: 13px;
+    margin-block: 2px;
+  }
+  .report-run > small { color: var(--muted); font-size: .72rem }
+  .report-run .between { flex-wrap: wrap; gap: 5px }
+  .measured-lines strong { color: var(--aqua); font-size: 1.22rem }
+  .measured-lines progress {
+    display: block;
+    inline-size: 100%;
+    appearance: none;
+    accent-color: var(--aqua);
+    border: none;
+    border-radius: 4px;
+    overflow: hidden;
+    height: 6px;
+    margin: 9px 0;
+  }
+  .measured-lines progress::-webkit-progress-bar { background: var(--line) }
+  .measured-lines progress::-webkit-progress-value { background: var(--aqua) }
+  .test-counts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    color: var(--muted);
+    font-size: .77rem;
+    text-align: center;
+  }
+  .test-counts span + span { border-inline-start: 1px solid var(--line) }
+  .test-counts b { display: block; color: var(--text); font-size: 1.04rem }
+  .test-log + .test-log { border-block-start: 1px solid var(--line) }
+  .test-log summary { padding-block: 8px; font-size: .82rem }
+  .test-log summary span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .test-log[open] summary span { display: block }
+  .test-log summary b { margin-inline-start: auto; white-space: nowrap; color: var(--blue) }
+  .test-log table { inline-size: 100%; table-layout: fixed; text-align: center; margin-block: 6px 12px; font-size: .78rem }
+  .test-log th { font-weight: 500; color: var(--muted) }
+  .test-log td, .test-log th { padding-block: 5px }
+  .test-log tr:nth-child(even) { background: var(--bg) }
+  .test-counts .miss, .test-log .miss { color: var(--amber); font-weight: 650 }
+  .test-log[open] .row .ico, .prior-runs[open] .row .ico { transform: none }
+  .test-log[open] > summary > .ico, .prior-runs[open] > summary > .ico { transform: rotate(90deg) }
 }

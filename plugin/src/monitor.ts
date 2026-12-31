@@ -41,6 +41,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
   let subscription: string | undefined
   let negotiated = false
   let detailed = false
+  let measurements = false
   let cancel = false
   let retired = false
   let dirty = false
@@ -89,7 +90,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
         : after
           ? { ...scope, after }
           : detailed
-            ? { ...scope, details: true }
+            ? { ...scope, details: true, ...(measurements && { measurements: true }) }
             : scope
     clearTimeout(deadline)
     deadline = setTimeout(() => fail('unavailable'), 4000)
@@ -140,6 +141,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
     }
     if (reply.kind === 'snapshot' && reply.reading.insights) check(negotiated)
     if (reply.kind === 'snapshot' && (reply.reading.plan || reply.reading.omission)) check(detailed)
+    if (reply.kind === 'snapshot' && reply.reading.plan?.measurements) check(measurements)
     // A resync invalidates even the read already in flight.
     if (resetting) {
       resetting = false
@@ -151,6 +153,7 @@ export function subscribe(binding: Binding, resume: string | undefined, publish:
         return fail('incompatible')
       negotiated = reply.minor >= 1 && capabilities.includes('insights')
       detailed = negotiated && capabilities.includes('plan_details')
+      measurements = detailed && capabilities.includes('measurements')
       cancel = capabilities.includes('cancel')
       if (resume) request('subscribed', resume)
       else request('snapshot')

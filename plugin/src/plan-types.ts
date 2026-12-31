@@ -70,7 +70,31 @@ export type Coverage = {
   testsTotal?: number
   uncovered: string[]
 }
+export type TestCounts = { passed: number; failed: number; skipped: number }
+export type ReportRun = {
+  id: string
+  attempt: number
+  at: string
+  task?: string
+  tests?: TestCounts & { format: 'junit' | 'vitest' }
+  coverage?: {
+    files: number
+    scope: 'project' | 'changed'
+    base?: string
+    covered: number
+    total: number
+    uncovered?: string[]
+  }
+}
+export type Measurements = {
+  runs?: ReportRun[]
+  history?: (TestCounts & { task: string; round: number })[]
+  partial?: boolean
+  issue?: 'invalid' | 'stale' | 'size'
+}
 export type Snapshot = {
+  measurements?: Measurements
+  usageNote: string
   kind: 'plan'
   planId: string
   commit?: string

@@ -124,7 +124,7 @@ test('only a confirmed partition and known families reach the frame', () => {
   assert.deepEqual(view.performance.split,{total:150,linked:125,rest:25})
   assert.deepEqual(view.performance.provider.bars.map(b=>b.measured),[115,20,15])
   assert.match(JSON.stringify(view.disclosures),/Codex · Claude Code · OpenCode/)
-  assert.match(present(sample({},{'meter.codex':1})).pages.performance.caption,/临时 Worker/)
+  assert.match(present(sample({},{'meter.codex':1})).pages.performance.caption,/Codex 请求实测/)
   assert.deepEqual(view.performance.model.bars.map(b=>b.title),['GPT-5 Codex','Opus','其他'])
   assert.doesNotMatch(JSON.stringify(view),/private-host/)
   assert.equal(present(sample()).pages.performance.performance.split,undefined)

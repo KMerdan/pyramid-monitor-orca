@@ -21,6 +21,7 @@ type Node = {
   pause?: { mode: string; deadline?: string }
 }
 export type Plan = {
+  measurements?: Snapshot['measurements']
   title: string
   nodes: Node[]
   groups?: string[][]
@@ -40,11 +41,91 @@ const strings = (x: unknown) => Array.isArray(x) && x.every(caption)
 const optionalCount = (x: unknown) =>
   x === undefined || (typeof x === 'number' && Number.isSafeInteger(x) && x >= 0)
 
+function validateMeasurements(value: unknown, ids: Set<string>, instant: (s: unknown) => unknown) {
+  fields(value, [], ['runs', 'history', 'partial', 'issue'])
+  check(Object.keys(value).length && (value.partial === undefined || value.partial === true))
+  check(value.issue === undefined || ['invalid', 'stale', 'size'].some((s) => s === value.issue))
+  const count = (x: unknown): x is number => typeof x === 'number' && optionalCount(x) && x <= 1_000_000_000
+  const counts = (t: Record<string, unknown>) =>
+    check(count(t.passed) && count(t.failed) && count(t.skipped) && t.passed + t.failed + t.skipped > 0)
+  if (value.history !== undefined) {
+    check(Array.isArray(value.history) && value.history.length && value.history.length <= 128)
+    const rounds = new Set<string>()
+    for (const h of value.history) {
+      fields(h, ['task', 'round', 'passed', 'failed', 'skipped'])
+      check(key(h.task) && ids.has(h.task) && count(h.round) && h.round > 0)
+      const label = h.task + '/' + h.round
+      check(!rounds.has(label))
+      rounds.add(label)
+      counts(h)
+    }
+  }
+  if (value.runs === undefined) return
+  check(!value.issue && Array.isArray(value.runs) && value.runs.length && value.runs.length <= 32)
+  const seen = new Set<string>()
+  let prev = Infinity
+  for (const r of value.runs) {
+    fields(r, ['id', 'attempt', 'at'], ['task', 'tests', 'coverage'])
+    check(key(r.id) && !seen.has(r.id) && count(r.attempt) && r.attempt > 0 && r.attempt <= 1_000_000)
+    check(typeof r.at === 'string' && instant(r.at) && Date.parse(r.at) <= prev)
+    prev = Date.parse(r.at)
+    seen.add(r.id)
+    check(r.task === undefined || (key(r.task) && ids.has(r.task)))
+    check(r.tests !== undefined || r.coverage !== undefined)
+    if (r.tests !== undefined) {
+      fields(r.tests, ['format', 'passed', 'failed', 'skipped'])
+      check(r.tests.format === 'junit' || r.tests.format === 'vitest')
+      counts(r.tests)
+    }
+    const c = r.coverage
+    if (c === undefined) continue
+    fields(c, ['scope', 'files', 'covered', 'total'], ['base', 'uncovered'])
+    check(count(c.files) && c.files > 0 && c.files <= 2048)
+    check(count(c.covered) && count(c.total) && c.covered <= c.total)
+    check(
+      (c.scope === 'project' && c.base === undefined) ||
+        (c.scope === 'changed' && typeof c.base === 'string' && /^[0-9a-f]{12}$/.test(c.base)),
+    )
+    if (c.uncovered === undefined) continue
+    check(
+      Array.isArray(c.uncovered) &&
+        c.uncovered.length <= Math.min(20, c.total - c.covered) &&
+        new Set(c.uncovered).size === c.uncovered.length,
+    )
+    for (const path of c.uncovered) {
+      check(
+        typeof path === 'string' &&
+          caption(path) &&
+          path.length <= 240 &&
+          !path.startsWith('~') &&
+          /^[^:\\]+:[1-9][0-9]*$/.test(path),
+      )
+      check(
+        path
+          .split(':')[0]
+          .split('/')
+          .every((part) => part && part !== '.' && part !== '..'),
+      )
+    }
+  }
+}
+
 export function readPlan(value: unknown, instant: (s: unknown) => unknown): Plan {
   fields(
     value,
     ['nodes', 'title'],
-    ['gate', 'outcome', 'groups', 'serial', 'conflicts', 'events', 'omitted', 'moreProofs', 'coverage'],
+    [
+      'gate',
+      'outcome',
+      'groups',
+      'serial',
+      'conflicts',
+      'events',
+      'omitted',
+      'moreProofs',
+      'coverage',
+      'measurements',
+    ],
   )
   check(caption(value.title) && optionalCount(value.omitted) && optionalCount(value.moreProofs))
   check(value.coverage === undefined || ['off', 'required', 'unspecified'].some((s) => s === value.coverage))
@@ -116,10 +197,38 @@ export function readPlan(value: unknown, instant: (s: unknown) => unknown): Plan
       check(instant(e.at) && key(e.type) && (e.node === undefined || (key(e.node) && ids.has(e.node))))
     }
   }
+  if (value.measurements !== undefined) validateMeasurements(value.measurements, ids, instant)
   return value as Plan
 }
 
 const executable = new Set(['implementation', 'integration', 'risk-control', 'contract', 'research', 'audit'])
+
+function usageStatus({ metrics: m }: Reading) {
+  const hook = m.get('meter.codex')?.value === 1
+  const receipts = m.get('meter.receipts')?.value === 1
+  const history = Array.from(m).some(([key, metric]) => key.startsWith('history.') && metric.value === 1)
+  const measured = m.get('measured_tokens')
+  const requests = m.get('requests')?.value
+  const n = m.get('receipts')?.value
+  const pieces: string[] = []
+  if (measured?.value != null) {
+    pieces.push('仅统计已观测的请求' + (requests != null ? '（' + requests + ' 次）' : '') + '。')
+    if (m.get('unassigned_tokens')?.value) pieces.push('无法匹配本计划的用量保留在未归因。')
+  } else if (hook || history) {
+    pieces.push('当前工作树尚无可核对的请求计数。')
+  } else {
+    pieces.push('尚未启用请求计数或历史用量。')
+  }
+  if (hook) {
+    pieces.push('已接入 Codex 计数目录。')
+    if (!history && measured?.value == null)
+      pieces.push('请在 Codex /hooks 核对计数命令，等待此工作树的新请求。')
+  }
+  if (receipts) pieces.push(n != null ? '已读取 ' + n + ' 份计划回执。' : '计划回执已启用。')
+  if (measured?.state === 'partial' || m.get('meter.incomplete')?.value === 1)
+    pieces.push('部分用量未能核对。')
+  return pieces.join('')
+}
 
 export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot {
   const facts = data.insights!
@@ -237,8 +346,9 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
               : count('qa_failed')! + count('qa_passed')!,
         }
       : undefined
-  const measured = count('measured_tokens'),
-    estimate = count('estimated_tokens')
+  const reading = data.metrics.get('measured_tokens')
+  const measured = reading?.value
+  const estimate = data.metrics.get('estimated_tokens')?.value
   return {
     kind: 'plan',
     planId: facts.plan!,
@@ -292,6 +402,8 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
     },
     coverage,
     evidenceNote,
+    measurements: plan.measurements,
+    usageNote: usageStatus(data),
     attempts:
       count('attempts.advisor') ??
       facts.series?.find(
@@ -299,18 +411,18 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
       )?.attempts,
     usage:
       measured != null
-        ? measured.toLocaleString('en-US')
+        ? (reading?.state === 'partial' ? '部分 · ' : '') + measured.toLocaleString('en-US')
         : estimate != null
           ? '≈ ' + estimate.toLocaleString('en-US')
           : undefined,
     coverageNote:
-      (plan.coverage === 'off'
+      plan.coverage === 'off'
         ? '计划已关闭行覆盖率门槛。'
         : plan.coverage === 'unspecified'
           ? '计划未声明行覆盖率门槛。'
           : coverage
             ? ''
-            : '当前快照未提供覆盖率范围。') + (count('qa_passed') == null ? '未收到可核对的测试报告。' : ''),
+            : '当前快照未提供覆盖率范围。',
   }
 }
 

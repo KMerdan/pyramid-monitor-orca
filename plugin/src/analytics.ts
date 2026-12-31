@@ -1,5 +1,6 @@
 import { projectEvents, timeline } from './activity.ts'
 import { duration, issues } from './indicators.ts'
+import { reports } from './measurements.ts'
 import { coverage } from './coverage.ts'
 import type { Snapshot, Persona } from './plan-types.ts'
 import { portrait } from './art.ts'
@@ -107,9 +108,7 @@ export function performance(view: Snapshot, key: Persona | 'independent') {
         <button class="tiny" data-return="${key}">${glyph('back')}返回角色</button>
       </div>
       <div id="role-chart"></div>
-      ${!view.usage
-        ? hint('当前工作树未提供可核对的 Token 总量。角色关联依据任务分工和审计记录，不能证明代理在线。')
-        : ''}
+      ${hint(view.usageNote)}
     </section>
 
     <section class="block related" tabindex="-1">
@@ -145,7 +144,10 @@ export function quality(view: Snapshot, filter: string, verdict?: Quality) {
     verdict?.steps.filter(([name, value]) => name !== '已实现' && !['未知', '未确认'].includes(value)) ?? []
   return html`${heading(view, '质量与验收')} ${view.coverage ? coverage(view.coverage) : ''}
     ${view.coverageNote ? hint(view.coverageNote) : ''}
-    ${tests.length ? section('测试结果', facts(tests)) : ''}
+    ${tests.length ? section('验收测试结果', facts(tests)) : ''} ${reports(view)}
+    ${!tests.length && !view.measurements?.runs?.some((r) => r.tests) && !view.measurements?.issue
+      ? hint('尚无本次测试报告。可导入 JUnit XML 或 Vitest JSON。')
+      : ''}
     ${stages.length ? section('验收状态', facts(stages)) : ''}
     <button class="insight quality" data-nav="gates">
       ${glyph('gate')}<b>验收关卡</b

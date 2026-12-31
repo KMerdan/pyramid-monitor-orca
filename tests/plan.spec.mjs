@@ -98,6 +98,89 @@ test('typed plan rejects mixed data and preserves omitted definitions, trace, hi
   assert.equal(compact.definitions[0].pending, true)
 })
 
+const counts = { passed: 5, failed: 1, skipped: 2 }
+const report = {
+  id: 'REF-ABC',
+  at: '2026-12-29T00:00:00Z',
+  task: task.id,
+  attempt: 2,
+  coverage: {
+    scope: 'changed',
+    base: 'abcdef123456',
+    files: 2,
+    covered: 3,
+    total: 4,
+    uncovered: ['src/<span>.ts:23'],
+  },
+  tests: { format: 'vitest', ...counts },
+}
+const history = [
+  { task: task.id, round: 1, ...counts },
+  { task: task.id, round: 2, passed: 7, failed: 0, skipped: 0 },
+]
+const observed = { ...wire, plan: { ...plan, measurements: { runs: [report], history } } }
+
+test('reports stay distinct from the gate and reject unbound or unsafe samples', () => {
+  const result = present(parse(observed)).plan
+  assert.equal(result.coverage, undefined)
+  assert.equal(result.measurements.runs[0].coverage.covered, 3)
+  assert.equal(result.measurements.history[1].passed, 7)
+  const read = (measurements) => parse({ ...wire, plan: { ...plan, measurements } })
+  for (const m of [
+    { history: [...history, history[0]] },
+    { history: [{ ...history[0], task: 'TASK-99' }] },
+    { runs: [report, report] },
+    { runs: [{ ...report, tests: null }] },
+    { runs: [{ ...report, task: 'TASK-99' }] },
+    { runs: [{ ...report, attempt: 0 }] },
+    { runs: [{ ...report, at: 'now' }] },
+    { runs: [{ ...report, tests: { ...report.tests, passed: -1 } }] },
+    { issue: 'stale', runs: [report] },
+    { issue: 'other' },
+    ...[
+      { files: 0 },
+      { base: 'abc' },
+      { covered: 5 },
+      { uncovered: ['a/../file:1'] },
+      { uncovered: ['/secret:12'] },
+      { raw: 'x' },
+    ].map((patch) => ({ runs: [{ ...report, coverage: { ...report.coverage, ...patch } }] })),
+  ])
+    assert.throws(() => read(m))
+  const partial = present(
+    parse({
+      ...wire,
+      metrics: {
+        ...wire.metrics,
+        measured_tokens: { state: 'partial', reason: 'incomplete', value: 7 },
+        'meter.codex': known(1),
+        'meter.receipts': known(1),
+        receipts: known(3),
+      },
+    }),
+  ).plan
+  assert.match(partial.usage, /部分.*7/)
+  assert.match(partial.usageNote, /Codex.*3 份计划回执.*部分/)
+})
+
+test('measurement negotiation works separately from legacy detail requests', async (t) => {
+  const s = await service(t)
+  const pending = s.host.request('readPanel', null)
+  const hello = await s.take('hello')
+  s.reply(hello, {
+    kind: 'hello',
+    major: 1,
+    minor: 1,
+    capabilities: ['snapshot', 'subscribe', 'insights', 'plan_details', 'inspect', 'measurements'],
+  })
+  s.reply(
+    await s.take('snapshot', { worktree_id: 'wt_a', details: true, measurements: true }, hello.socket),
+    observed,
+  )
+  s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'c1' }, hello.socket), 'sub')
+  assert.equal((await pending).plan.measurements.history.length, 2)
+})
+
 test('explicit detail negotiation, cursor-bound inspection and late workspace replacement', async (t) => {
   const s = await service(t)
   const hello = async () => {
@@ -153,7 +236,7 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
     if (method === 'followPanel')
       return new Promise((resolve) => signal.addEventListener('abort', () => resolve({ kind: 'restart' })))
     if (method === 'inspectPlan') return null
-    return present(parse(wire))
+    return present(parse(observed))
   })
   const loc = (s) => page.locator(s)
   const click = (s) => loc(s).first().click()
@@ -186,7 +269,15 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   await back()
   await click('[data-page=quality]')
   assert.match(await loc('.content').innerText(), /通过\s*17\s*失败\s*2\s*跳过\s*1/s)
+  assert.match(await loc('.report-run').innerText(), /变更行覆盖率.*75%/s)
+  await click('.measured-lines summary')
+  assert.match(await loc('.measured-lines code').textContent(), /<span>/)
+  await click('.test-log summary')
+  assert.equal(await loc('.test-log tbody tr').count(), 2)
   await accessible()
+  await click('.test-log button')
+  assert.match(await loc('.content').innerText(), /历史测试记录/)
+  await back()
   await click('[data-page=performance]')
   assert.equal(await loc('.crew button svg').count(), 5)
   await accessible()

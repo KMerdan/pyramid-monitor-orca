@@ -1,3 +1,4 @@
+import { reports } from './measurements.ts'
 import { projectEvents } from './activity.ts'
 import { readings } from './summary.ts'
 import { issues } from './indicators.ts'
@@ -482,6 +483,7 @@ function task(view: Snapshot, n: PlanItem) {
             ],
         )
       : ''}
+    ${reports(view, n.id)}
     ${deps.length ? section('前置任务', html`<div class="rows">${deps.map(nodeRow)}</div>`) : ''}
     ${!detail || detail.pending
       ? hint('这份快照只包含任务目录，需单独读取验收条件和证据。')
