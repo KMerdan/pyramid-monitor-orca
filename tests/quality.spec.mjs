@@ -4,9 +4,9 @@ import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { sample } from '../dev/sample.ts'
 import { mount } from '../dev/host.mjs'
-import { present } from '../dist/src/presentation.ts'
-import { withLocale } from '../dist/src/i18n.ts'
-import { blocker, coverage, coveragePercent } from '../dist/src/coverage.ts'
+import { present } from '../dist/plugin/src/presentation.ts'
+import { withLocale } from '../dist/plugin/src/i18n.ts'
+import { blocker, coverage, coveragePercent } from '../dist/plugin/src/coverage.ts'
 
 test('coverage, independent review, and joint acceptance are separate verdicts', () => {
   const qa = present(sample({ gate:'passed', verification:'passed', joint:'waiting' })).pages.quality

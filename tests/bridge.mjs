@@ -1,4 +1,4 @@
-import activate, { deactivate } from '../dist/src/worker.ts'
+import activate, { deactivate } from '../dist/plugin/src/worker.ts'
 import assert from 'node:assert/strict'
 
 // Stand-in for Orca's two read methods, each caller's own cancellation

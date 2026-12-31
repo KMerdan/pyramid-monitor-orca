@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { frame, Frames, parseObject } from '../dist/src/wire.ts'
-import { notification, response } from '../dist/src/protocol.ts'
+import { frame, Frames, parseObject } from '../dist/plugin/src/wire.ts'
+import { notification, response } from '../dist/plugin/src/protocol.ts'
 import { packet } from './service.mjs'
 
 test('stream framing handles combined messages, escaped keys, UTF-8 and every byte split', () => {

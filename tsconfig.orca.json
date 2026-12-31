@@ -4,5 +4,5 @@
     "typeRoots": [".orca/types", "node_modules/@types"],
     "types": ["node", "orca", "orca-host", "orca-frame", "orca-worker", "orca-services", "orca-testing"]
   },
-  "include": ["dist/src", "tests/*.test.ts"]
+  "include": ["dist/plugin/src", "tests/*.test.ts"]
 }

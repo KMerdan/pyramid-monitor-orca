@@ -10,7 +10,7 @@
     "test": "npm run build && node --experimental-strip-types --test tests/*.spec.mjs",
     "screenshots": "npm run build && node dev/screenshots.mjs",
     "preview": "npm run build && node dev/preview.mjs",
-    "test:orca": "npm run build && orca plugin types . && tsc -p tsconfig.orca.json && orca plugin validate dist && orca plugin inspect dist && orca plugin test . && orca plugin check dist"
+    "test:orca": "npm run build && orca plugin types . --json && tsc -p tsconfig.orca.json && orca plugin validate dist --json && orca plugin inspect dist --json && orca plugin test . --json && orca plugin check dist --json"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

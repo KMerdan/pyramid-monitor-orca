@@ -1,9 +1,9 @@
 import { copyFileSync, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
-const files = [
+const runtime = [
   'src/i18n.ts',
   'src/plan-types.ts',
   'src/plan.ts',
@@ -17,9 +17,7 @@ const files = [
   'src/indicators.ts',
   'src/coverage.ts',
   'src/markup.ts',
-  'LICENSE',
   'NOTICE',
-  'orca-plugin.json',
   'src/insights.ts',
   'src/outcome.ts',
   'src/quality.ts',
@@ -40,14 +38,20 @@ const files = [
   'src/wire.ts',
   'src/worker.ts',
 ]
+const files = [
+  'LICENSE', 'orca-plugin.json', 'README.md',
+  'marketplace/icon.png', 'marketplace/cover.png', 'marketplace/details.png',
+  'marketplace/panels-en.png', 'marketplace/panels-ja.png',
+  ...runtime.map(file => 'plugin/' + file),
+]
 const output = resolve(root, 'dist')
 rmSync(output, { force: true, recursive: true })
-mkdirSync(resolve(output, 'src'), { recursive: true })
 for (const file of files) {
-  const source = file === 'LICENSE' ? resolve(root, file) : resolve(root, 'plugin', file)
+  const source = resolve(root, file === 'README.md' ? 'marketplace/README.md' : file)
   if (source !== realpathSync(source) || !lstatSync(source).isFile()) {
     throw new Error('Unexpected source entry ' + file)
   }
+  mkdirSync(dirname(resolve(output, file)), { recursive: true })
   copyFileSync(source, resolve(output, file))
 }
 console.log('Packaged', files.length, 'files into dist')

@@ -6,7 +6,7 @@ import { chromium } from 'playwright'
 import axe from 'axe-core'
 import { mount } from '../dev/host.mjs'
 import { sample, sampleReportReading } from '../dev/sample.ts'
-import { present } from '../dist/src/presentation.ts'
+import { present } from '../dist/plugin/src/presentation.ts'
 import { service } from './service.mjs'
 
 const screenshots = process.env.SCREENSHOTS

@@ -1,5 +1,5 @@
 import { assert, hostError, mockHost, mountWorker, test } from 'orca/testing'
-import * as main from '../dist/src/worker.ts'
+import * as main from '../dist/plugin/src/worker.ts'
 
 const caller = { panel: 'plan' }
 
