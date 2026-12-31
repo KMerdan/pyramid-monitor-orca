@@ -31,7 +31,7 @@ const reportErrors: Record<Exclude<ReportReply['kind'], 'report'>, [string, stri
 }
 
 export type ReportController = {
-  mount: () => void
+  mount: (active?: boolean) => void
   unmount: () => void
   reset: () => void
   setState: (state: ReportState) => void
@@ -84,6 +84,7 @@ export function createReportPanel(
   container: HTMLElement,
   onRequest: (request: ReportRequest) => void,
   onAnnounce: (message: string) => void,
+  onRender?: (report?: WeeklyReport) => void,
 ): ReportController {
   let mounted = false
   let timeZone = detectTimeZone()
@@ -123,7 +124,9 @@ export function createReportPanel(
   }
 
   function syncDisclosureState() {
-    for (const details of Array.from(container.querySelectorAll<HTMLDetailsElement>('details[data-report-key]'))) {
+    for (const details of Array.from(
+      container.querySelectorAll<HTMLDetailsElement>('details[data-report-key]'),
+    )) {
       const key = details.dataset.reportKey
       if (!key) continue
       if (details.open) openDisclosures.add(key)
@@ -272,7 +275,10 @@ export function createReportPanel(
       card.className = 'report-state'
       card.append(
         textTag('h1', state.kind === 'loading' ? state.label : '正在准备历史周报…'),
-        textTag('p', `时区 ${timeZone}${selectedStart ? ` · 起始 ${selectedStart}` : ' · 默认上一个完整周一至周一'}`),
+        textTag(
+          'p',
+          `时区 ${timeZone}${selectedStart ? ` · 起始 ${selectedStart}` : ' · 默认上一个完整周一至周一'}`,
+        ),
       )
       body.append(card)
       return
@@ -306,7 +312,10 @@ export function createReportPanel(
 
     const top = document.createElement('div')
     top.className = 'topline'
-    top.append(textTag('span', report.caption, 'report-caption'), textTag('bdi', `${report.start} → ${report.end}`, 'report-range'))
+    top.append(
+      textTag('span', report.caption, 'report-caption'),
+      textTag('bdi', `${report.start} → ${report.end}`, 'report-range'),
+    )
     summary.append(top)
     summary.append(textTag('h1', report.headline))
     summary.append(textTag('p', report.note))
@@ -334,7 +343,9 @@ export function createReportPanel(
     const copyBtn = textTag('button', '复制 Markdown', 'report-action') as HTMLButtonElement
     copyBtn.type = 'button'
     copyBtn.dataset.action = 'copy-markdown'
-    copyBtn.addEventListener('click', () => { void copyMarkdown(report) })
+    copyBtn.addEventListener('click', () => {
+      void copyMarkdown(report)
+    })
     copyBar.append(copyBtn)
     if (report.continueActiveStart) {
       const continueBtn = textTag('button', '继续向前查找', 'report-secondary') as HTMLButtonElement
@@ -399,7 +410,13 @@ export function createReportPanel(
     const statusBlock = document.createElement('section')
     statusBlock.className = 'report-block report-status-block'
     statusBlock.append(textTag('h2', '截至时间点的状态', 'report-heading'))
-    statusBlock.append(textTag('p', `观测时间：${report.status.observed}（${report.status.freshness}）。与上方区间历史活动分别统计。`, 'report-subnote'))
+    statusBlock.append(
+      textTag(
+        'p',
+        `观测时间：${report.status.observed}（${report.status.freshness}）。与上方区间历史活动分别统计。`,
+        'report-subnote',
+      ),
+    )
     const statusList = document.createElement('dl')
     statusList.className = 'report-list'
     for (const [label, value] of report.status.rows) {
@@ -425,14 +442,18 @@ export function createReportPanel(
   function render() {
     if (!mounted) return
     const active = document.activeElement
-    const focusKey = active instanceof HTMLElement
-      ? active.id || active.dataset.action || active.closest<HTMLElement>('details[data-report-key]')?.dataset.reportKey
-      : undefined
+    const focusKey =
+      active instanceof HTMLElement
+        ? active.id ||
+          active.dataset.action ||
+          active.closest<HTMLElement>('details[data-report-key]')?.dataset.reportKey
+        : undefined
     syncDisclosureState()
     const body = document.createElement('div')
     body.className = 'report-body'
     renderBody(body)
     container.replaceChildren(renderControls(), body)
+    onRender?.(state.kind === 'report' ? state.report : undefined)
     if (focusKey) {
       const target = container.querySelector<HTMLElement>(
         `#${CSS.escape(focusKey)}, [data-action="${CSS.escape(focusKey)}"], details[data-report-key="${CSS.escape(focusKey)}"] summary`,
@@ -442,10 +463,11 @@ export function createReportPanel(
   }
 
   return {
-    mount() {
+    mount(active = false) {
       mounted = true
       if (state.kind === 'idle') {
-        requestWindow(selectedStart)
+        if (active && !selectedStart) requestActive()
+        else requestWindow(selectedStart)
       } else {
         render()
       }

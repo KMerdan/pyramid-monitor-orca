@@ -15,7 +15,7 @@ export function bridge(readContext, list = () => ({ workspaces: [], truncated: f
         return { dispose() { listeners.delete(callback) } }
       } },
       panels: { handle(name, fn) {
-        assert.ok(['readPanel', 'followPanel', 'readReport'].includes(name))
+        assert.ok(['readPanel', 'followPanel', 'readReport', 'inspectPlan'].includes(name))
         assert.ok(!handlers.has(name))
         handlers.set(name, fn)
         return { dispose() { handlers.delete(name) } }

@@ -120,3 +120,30 @@ Only the Orca host methods are simulated.
 The package excludes the development bridge and fixtures. CI captures
 Chromium frames using a simulated host. Native sidebar acceptance is
 tracked in [O07](https://github.com/KMerdan/pyramid-monitor-orca/issues/7).
+
+## Interactive plan view
+
+With the v1.1 `plan_details` capability the sidebar requests a local
+directory over the existing worktree connection. Older services keep
+the summary view. All display strings are private, untrusted text.
+The sidebar never reads plan files or runs project commands.
+
+- Click a tier or its progress button to filter pending and completed
+  entries. Gates list their prerequisites. Open any task to see the
+  declared criteria, evidence and relative write scopes. When available,
+  `monitor.inspect` checks the evidence for that selection only.
+- Quality distinguishes missing definitions, current verification, and
+  historical audit decisions. Requirement tracing checks that each
+  referenced requirement links to both executable work and a gate.
+- Choose a portrait for planning, execution, checks, advice or independent
+  definition review. Task links use the plan and audit events. They do
+  not identify a live agent. Drag the 3D chart or use arrow keys to rotate
+  it. The data view preserves exact values and missing measurements.
+- The report opens on the most recent active week. Matching records from
+  the current revision add daily activity and links back to the plan.
+  These links are local. Markdown copying uses the separate sanitized
+  report. Esc or the back button restores the previous view.
+
+Workspace changes, revoked access, stale snapshots and resynchronization
+clear private details. A large plan can arrive as a smaller directory
+with counts. Its selected definition loads when opened.

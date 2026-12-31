@@ -4,6 +4,17 @@ import { fileURLToPath } from 'node:url'
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
 const files = [
+  'src/plan-types.ts',
+  'src/plan.ts',
+  'src/plan-panel.ts',
+  'src/plan.css',
+  'src/workflow.ts',
+  'src/summary.ts',
+  'src/analytics.ts',
+  'src/activity.ts',
+  'src/indicators.ts',
+  'src/coverage.ts',
+  'src/markup.ts',
   'LICENSE',
   'NOTICE',
   'orca-plugin.json',

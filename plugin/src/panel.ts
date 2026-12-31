@@ -1,11 +1,16 @@
+import { clearPlan, showPlan, reportChanged } from './plan-panel.ts'
 import { showQuality } from './quality-panel.ts'
 import { createReportPanel } from './report-panel.ts'
 import { chart } from './chart.ts'
 import { artwork } from './art.ts'
 import type { Disclosure, Page, PanelReply, ReportReply, ReportRequest, Snapshot } from './view.ts'
 
-const element = (id: string) => document.getElementById(id)!
-const set = (id: string, value: string) => { element(id).textContent = value }
+const compact = document.getElementById('compact')!
+const element = (id: string) => document.getElementById(id) ?? compact.querySelector<HTMLElement>('#' + id)!
+const reportView = element('report-view')
+const set = (id: string, value: string) => {
+  element(id).textContent = value
+}
 const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('nav button'))
 const prism = document.querySelector<HTMLElement>('.prism')!
 // Static module-owned SVG. All host-provided strings use textContent below.
@@ -33,16 +38,22 @@ let reportSequence = 0
 let scope: string | undefined
 
 const reportPanel = createReportPanel(
-  element('report-view'),
-  request => { void loadReport(request) },
-  message => set('announce', message),
+  reportView,
+  (request) => {
+    void loadReport(request)
+  },
+  (message) => set('announce', message),
+  reportChanged,
 )
 
 function cancelReport(resetView = false) {
   reportSequence++
   reportPending?.abort()
   reportPending = undefined
-  if (resetView) reportPanel.reset()
+  if (resetView) {
+    reportPanel.reset()
+    reportChanged()
+  }
 }
 
 async function loadReport(request: ReportRequest) {
@@ -51,6 +62,7 @@ async function loadReport(request: ReportRequest) {
   reportPending?.abort()
   const operation = new AbortController()
   reportPending = operation
+  reportChanged()
   reportPanel.setState({
     kind: 'loading',
     label: request.mode === 'active' ? '正在查找最近活跃周…' : '正在加载历史周报…',
@@ -66,15 +78,20 @@ async function loadReport(request: ReportRequest) {
   if (reportPending === operation) reportPending = undefined
   if (reply.kind === 'report') {
     reportPanel.setState({ kind: 'report', report: reply.report })
+
     set('announce', reply.report.headline)
+  } else if (reply.kind === 'restart') {
+    void refresh()
   } else {
     reportPanel.setState({ kind: 'error', reason: reply.kind })
   }
 }
 
 function clear(reason: keyof typeof messages) {
+  clearPlan()
   snapshot = undefined
   updateChart = undefined
+  set('omission', '')
   cancelReport(true)
   reportPanel.unmount()
   element('dashboard').hidden = true
@@ -82,7 +99,17 @@ function clear(reason: keyof typeof messages) {
   element('report-view').hidden = true
   element('empty').hidden = false
   element('empty').prepend(prism)
-  for (const id of ['usage-split','quality-visual','rows','disclosures','visual','marker','live','section-note']) element(id).replaceChildren()
+  for (const id of [
+    'usage-split',
+    'quality-visual',
+    'rows',
+    'disclosures',
+    'visual',
+    'marker',
+    'live',
+    'section-note',
+  ])
+    element(id).replaceChildren()
   element('branch').removeAttribute('title')
   for (const id of ['project', 'branch', 'caption', 'headline', 'note', 'section', 'observed']) {
     set(id, '')
@@ -104,31 +131,51 @@ function textTag(tag: string, text: string) {
 function disclosures(items: Disclosure[]) {
   const root = element('disclosures')
   const active = document.activeElement
-  const old = new Map(Array.from(root.querySelectorAll('details'), e => [e.dataset.key, e]))
-  const next = items.map(item => {
+  const old = new Map(Array.from(root.querySelectorAll('details'), (e) => [e.dataset.key, e]))
+  const next = items.map((item) => {
     const key = page + '-' + item.key
     const details = old.get(key) ?? document.createElement('details')
     details.dataset.key = key
     const summary = details.querySelector('summary') ?? document.createElement('summary')
-    summary.replaceChildren(textTag('span',item.title), textTag('small',item.hint))
+    summary.replaceChildren(textTag('span', item.title), textTag('small', item.hint))
     const body = document.createElement('div')
-    for (const [label,value] of item.lines) {
+    for (const [label, value] of item.lines) {
       const line = document.createElement('div')
-      line.append(textTag('span',label),textTag('bdi',value))
+      line.append(textTag('span', label), textTag('bdi', value))
       body.append(line)
     }
-    details.replaceChildren(summary,body)
+    details.replaceChildren(summary, body)
     return details
   })
   const restore = root.contains(active)
   root.replaceChildren(...next)
   if (restore && active instanceof HTMLElement) {
-    const target = active.isConnected ? active : buttons.find(b => b.dataset.page === page)
+    const target = active.isConnected ? active : buttons.find((b) => b.dataset.page === page)
     target?.focus({ preventScroll: true })
   }
 }
 
 function render(data: Snapshot) {
+  if (data.plan) {
+    return showPlan(
+      data,
+      () => void refresh(),
+      (target) => {
+        if (target) {
+          target.append(reportView)
+          reportView.hidden = false
+          reportPanel.mount(true)
+        } else if (!compact.contains(reportView)) {
+          reportPanel.unmount()
+          reportView.hidden = true
+          element('dashboard').append(reportView)
+        }
+      },
+    )
+  }
+  clearPlan()
+  element('omission').hidden = !data.omission
+  set('omission', data.omission ?? '')
   element('empty').hidden = true
   const dashboard = element('dashboard')
   dashboard.hidden = false
@@ -166,12 +213,15 @@ function render(data: Snapshot) {
       const meter = document.createElement('progress')
       meter.max = amounts.total
       meter.value = amounts.linked
-      meter.setAttribute('aria-label','Pyramid 占工作树实测的比例')
+      meter.setAttribute('aria-label', 'Pyramid 占工作树实测的比例')
       split.append(meter)
     }
-    for (const [name,value] of [['Pyramid',amounts.linked],['未归因',amounts.rest]] as const) {
+    for (const [name, value] of [
+      ['Pyramid', amounts.linked],
+      ['未归因', amounts.rest],
+    ] as const) {
       const cell = document.createElement('div')
-      cell.append(textTag('span',name),textTag('bdi',value.toLocaleString('en-US')))
+      cell.append(textTag('span', name), textTag('bdi', value.toLocaleString('en-US')))
       split.append(cell)
     }
   }
@@ -191,26 +241,28 @@ function render(data: Snapshot) {
   else updateChart = chart(graph, view.performance)
   if (page === 'monitor') element('breakdown').prepend(prism)
   else prism.remove()
-  element('rows').replaceChildren(...view.rows.map(({ label, value, percent }) => {
-    const row = document.createElement('div')
-    const title = document.createElement('dt')
-    const figure = document.createElement('dd')
-    title.textContent = label
-    figure.textContent = value
-    row.append(title, figure)
-    if (percent !== undefined) {
-      const bar = document.createElement('progress')
-      bar.max = 100
-      bar.value = percent
-      bar.setAttribute('aria-hidden', 'true')
-      figure.append(bar)
-    }
-    return row
-  }))
+  element('rows').replaceChildren(
+    ...view.rows.map(({ label, value, percent }) => {
+      const row = document.createElement('div')
+      const title = document.createElement('dt')
+      const figure = document.createElement('dd')
+      title.textContent = label
+      figure.textContent = value
+      row.append(title, figure)
+      if (percent !== undefined) {
+        const bar = document.createElement('progress')
+        bar.max = 100
+        bar.value = percent
+        bar.setAttribute('aria-hidden', 'true')
+        figure.append(bar)
+      }
+      return row
+    }),
+  )
 }
 
 function delay(ms: number, signal: AbortSignal) {
-  return new Promise<void>(resolve => {
+  return new Promise<void>((resolve) => {
     function finish() {
       clearTimeout(timer)
       signal.removeEventListener('abort', finish)
@@ -243,6 +295,8 @@ async function refresh() {
     method = 'followPanel'
     if (reply.kind === 'snapshot') {
       retry = 250
+      if (snapshot?.plan?.planId !== reply.plan?.planId || snapshot?.plan?.revision !== reply.plan?.revision)
+        cancelReport(true)
       snapshot = reply
       render(reply)
     } else if (reply.kind === 'restart' || reply.kind === 'unavailable') {
@@ -276,10 +330,14 @@ const listener = orca.on('workspace.changed', ({ context }) => {
   cancelReport(true)
   void refresh()
 })
-window.addEventListener('pagehide', () => {
-  pending?.abort()
-  cancelReport(true)
-  listener.dispose()
-  clear('loading')
-}, { once: true })
+window.addEventListener(
+  'pagehide',
+  () => {
+    pending?.abort()
+    cancelReport(true)
+    listener.dispose()
+    clear('loading')
+  },
+  { once: true },
+)
 if (!pending) void refresh()

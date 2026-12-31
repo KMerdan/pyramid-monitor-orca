@@ -1,3 +1,4 @@
+import type { Snapshot as PlanSnapshot, Inspection } from './plan-types.ts'
 // Panel-facing presentation model. The source owns verdicts, ratios and attribution.
 export type Page = 'monitor' | 'quality' | 'performance' | 'report'
 export type DisplayRow = { label: string; value: string; percent?: number }
@@ -9,10 +10,11 @@ export type Quality = {
   target?: number
   lines: string
   threshold: string
-  tests: [string,string][]
-  steps: [string,string][]
+  tests: [string, string][]
+  steps: [string, string][]
 }
 export type Bar = {
+  persona?: 'plan' | 'execute' | 'check' | 'advise'
   title: string
   measured?: number
   estimate?: number
@@ -52,6 +54,8 @@ export type View = {
   rows: DisplayRow[]
 }
 export type Snapshot = {
+  plan?: PlanSnapshot
+  omission?: string
   kind: 'snapshot'
   project: string
   branch: string
@@ -101,21 +105,47 @@ export type WeeklyReport = {
   disclosures: Disclosure[]
   markdown: string
 }
-export type PanelReply = Snapshot | {
-  kind: 'workspace' | 'unavailable' | 'denied' | 'error' | 'remote' | 'unregistered' |
-    'incompatible' | 'revoked' | 'protocol' | 'restart' | 'resync' | 'steady'
-}
+export type PanelReply =
+  | Snapshot
+  | {
+      kind:
+        | 'workspace'
+        | 'unavailable'
+        | 'denied'
+        | 'error'
+        | 'remote'
+        | 'unregistered'
+        | 'incompatible'
+        | 'revoked'
+        | 'protocol'
+        | 'restart'
+        | 'resync'
+        | 'steady'
+    }
 export type ReportReply =
   | { kind: 'report'; report: WeeklyReport }
   | {
-    kind: 'workspace' | 'unavailable' | 'denied' | 'error' | 'remote' | 'unregistered' |
-      'incompatible' | 'unsupported' | 'revoked' | 'protocol' | 'expired' | 'invalid' | 'restart'
-  }
+      kind:
+        | 'workspace'
+        | 'unavailable'
+        | 'denied'
+        | 'error'
+        | 'remote'
+        | 'unregistered'
+        | 'incompatible'
+        | 'unsupported'
+        | 'revoked'
+        | 'protocol'
+        | 'expired'
+        | 'invalid'
+        | 'restart'
+    }
 
 declare module 'orca' {
   interface PluginRequests {
     readPanel: { input: null; output: PanelReply }
     followPanel: { input: null; output: PanelReply }
+    inspectPlan: { input: { selection: string; graph: number }; output: Inspection | null }
     readReport: { input: ReportRequest; output: ReportReply }
   }
 }

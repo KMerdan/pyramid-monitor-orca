@@ -4,9 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Pyramid Monitor</title>
+    <link rel="stylesheet" href="./plan.css" />
     <link rel="stylesheet" href="./panel.css" />
   </head>
   <body>
+    <div id="compact">
     <header>
       <strong>
         <svg aria-hidden="true" viewBox="0 0 30 30">
@@ -63,6 +65,7 @@
           </svg>
           <bdi id="branch" dir="ltr"></bdi>
         </div>
+        <p id="omission" hidden></p>
         <div id="live-view">
           <section id="focus">
             <div class="topline"><span id="caption"></span><bdi id="marker"></bdi></div>
@@ -84,7 +87,9 @@
         </footer>
       </div>
     </main>
-    <span class="sr-only" role="status" id="announce"></span>
+    </div>
+    <main class="surface" id="plan" hidden></main>
+    <span class="sr-only sr" role="status" id="announce"></span>
     <script src="./panel.ts" type="module"></script>
   </body>
 </html>

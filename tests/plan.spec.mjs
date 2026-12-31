@@ -1,0 +1,223 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import axe from 'axe-core'
+import { mount } from '../dev/host.mjs'
+import { service } from './service.mjs'
+import { response } from '../dist/src/protocol.ts'
+import { present } from '../dist/src/presentation.ts'
+import { next } from '../dist/src/workflow.ts'
+
+const task = {
+  id: 'TASK-1',
+  title: 'A <img src=x> & "quote"',
+  kind: 'implementation',
+  execution: 'implemented',
+  verification: 'passed',
+  requirements: ['REQ-1'],
+  criteria: ['Required result'],
+  evidence: ['Saved run'],
+  scopes: ['src/app.ts'],
+  proof: 'current',
+}
+const gate = {
+  id: 'GATE-1',
+  title: 'Review',
+  kind: 'audit',
+  execution: 'planned',
+  verification: 'pending',
+  requires: [task.id],
+  requirements: ['REQ-1'],
+  criteria: ['Review completed'],
+  evidence: ['Review result'],
+}
+const evt = (type, minute) => ({ node: task.id, type, at: '2026-12-29T00:0' + minute + ':00Z' })
+const plan = {
+  title: 'Project with a very long name '.repeat(5),
+  nodes: [task, gate],
+  gate: gate.id,
+  serial: [task.id],
+  events: [evt('task.taken', 1), evt('task.implemented', 3), evt('audit.pass', 4)],
+  coverage: 'unspecified',
+}
+const known = (value) => ({ state: 'known', value })
+const wire = {
+  kind: 'snapshot',
+  worktree_id: 'wt_a',
+  cursor: 'c1',
+  as_of: '2026-12-30T00:00:00Z',
+  freshness: 'current',
+  metrics: {
+    implemented: known(1),
+    verified: known(1),
+    gates: known(1),
+    primary: known(2),
+    measured_tokens: known(150),
+    'measured_tokens.plan': known(20),
+    'measured_tokens.execute': known(110),
+    'measured_tokens.test': known(20),
+    qa_passed: known(17),
+    qa_failed: known(2),
+    qa_skipped: known(1),
+  },
+  insights: {
+    plan: 'PLAN-1',
+    revision: 1,
+    version: 3,
+    lifecycle: 'active',
+    verification: 'passed',
+    joint: 'waiting',
+    series: [{ dimension: 'role', label: 'advisor', measured: 10, attempts: 2 }],
+  },
+  plan,
+}
+const parse = (result) => response({ jsonrpc: '2.0', id: 'r', result }, 'r', 'snapshot', 'wt_a').reading
+
+test('typed plan rejects mixed data and preserves omitted definitions, trace, histories and paused plans', () => {
+  const planView = present(parse(wire)).plan
+  assert.equal(planView.monitor.qa.traced, 1)
+  assert.equal(planView.monitor.qa.judged, 1)
+  assert.equal(planView.monitor.workTime.medianMs, 120000)
+  assert.equal(planView.attempts, 2)
+  assert.equal(next({ ...planView, lifecycle: 'paused' })[0][2], '计划已暂停')
+  assert.throws(() => parse({ ...wire, freshness: 'stale' }))
+  assert.throws(() => parse({ ...wire, plan_omitted: 'size' }))
+  for (const node of [
+    { ...task, owner: 'private' },
+    { ...task, requires: ['foreign'] },
+    { ...task, id: gate.id },
+    { ...task, pause: { mode: 'hold' } },
+  ]) {
+    assert.throws(() => parse({ ...wire, plan: { ...plan, nodes: [node, gate] } }))
+  }
+  const reduced = { ...task, counts: [1, 1] }
+  for (const key of ['criteria', 'evidence', 'scopes']) delete reduced[key]
+  const compact = present(parse({ ...wire, plan: { ...plan, nodes: [reduced, gate], omitted: 8 } })).plan
+  assert.deepEqual(compact.monitor.qa.coverageGaps, [])
+  assert.equal(compact.monitor.qa.judged, 0)
+  assert.equal(compact.definitions[0].pending, true)
+})
+
+test('explicit detail negotiation, cursor-bound inspection and late workspace replacement', async (t) => {
+  const s = await service(t)
+  const hello = async () => {
+    const h = await s.take('hello')
+    s.reply(h, {
+      kind: 'hello',
+      major: 1,
+      minor: 1,
+      capabilities: ['snapshot', 'subscribe', 'insights', 'plan_details', 'inspect'],
+    })
+    return h.socket
+  }
+  const reading = s.host.request('readPanel', null)
+  const peer = await hello()
+  s.reply(await s.take('snapshot', { worktree_id: 'wt_a', details: true }, peer), wire)
+  s.acknowledge(await s.take('subscribe', { worktree_id: 'wt_a', after: 'c1' }, peer), 'sub')
+  assert.equal((await reading).plan.graph, 3)
+  assert.equal(await s.host.request('inspectPlan', { selection: 'node:outside', graph: 3 }), null)
+  const selection = 'node:TASK-1'
+  const request = () => s.host.request('inspectPlan', { selection, graph: 3 })
+  const valid = request()
+  const lookup = await s.take('inspect', { worktree_id: 'wt_a', selection, after: 'c1' }, await hello())
+  const result = {
+    kind: 'inspection',
+    worktree_id: 'wt_a',
+    cursor: 'c1',
+    selection,
+    view: { definition: task, proofs: [{ index: 0, action: 'reuse', audited: 1 }] },
+  }
+  s.reply(lookup, result)
+  assert.equal((await valid).definition.evidence[0].audited, 1)
+  const swapped = request()
+  s.reply(await s.take('inspect', undefined, await hello()), { ...result, cursor: 'other' })
+  assert.equal(await swapped, null)
+  const pending = request()
+  await s.take('inspect', undefined, await hello())
+  s.focus(1)
+  assert.equal(await pending, null)
+})
+
+test('interactive tiers, escaped task detail, role charts and navigation survive theme and width changes', async (t) => {
+  const browser = await chromium.launch()
+  t.after(() => browser.close())
+  const page = await browser.newPage({
+    viewport: { width: 320, height: 800 },
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  })
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await mount(page, async (method, input, signal) => {
+    if (method === 'followPanel')
+      return new Promise((resolve) => signal.addEventListener('abort', () => resolve({ kind: 'restart' })))
+    if (method === 'inspectPlan') return null
+    return present(parse(wire))
+  })
+  const loc = (s) => page.locator(s)
+  const click = (s) => loc(s).first().click()
+  const back = () => page.keyboard.press('Escape')
+  await page.addScriptTag({ content: axe.source })
+  async function accessible() {
+    const issues = await page.evaluate(async () =>
+      (await window.axe.run(document)).violations.map((i) => [
+        i.id,
+        i.nodes.slice(0, 2).map((n) => n.target),
+      ]),
+    )
+    assert.deepEqual(issues, [])
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width)
+  }
+  await accessible()
+  await click('.tier[data-level=gates]')
+  await click('.metric .rows button')
+  await click('.rows [data-nav="node:TASK-1"]')
+  assert.equal(await loc('img').count(), 0)
+  assert.match(await loc('.content').innerText(), /Required result.*Saved run.*src\/app.ts/s)
+  await back()
+  await back()
+  await back()
+  await loc('.stat[data-level=implemented]').press('Enter')
+  await click('[data-filter=ok]')
+  await click('.metric .rows button')
+  await back()
+  assert.equal(await loc('[data-filter=ok]').getAttribute('aria-pressed'), 'true')
+  await back()
+  await click('[data-page=quality]')
+  assert.match(await loc('.content').innerText(), /通过\s*17\s*失败\s*2\s*跳过\s*1/s)
+  await accessible()
+  await click('[data-page=performance]')
+  assert.equal(await loc('.crew button svg').count(), 5)
+  await accessible()
+  await click('[data-persona=execute]')
+  assert.equal(await loc('.bar-keys button[aria-pressed=true]').innerText(), '执行')
+  const plot = loc('.chart svg')
+  const before = await plot.getAttribute('aria-valuenow')
+  await plot.press('ArrowLeft')
+  assert.notEqual(await plot.getAttribute('aria-valuenow'), before)
+  const box = await plot.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 20, box.y + 20, { steps: 5 })
+  await page.mouse.up()
+  assert.ok(Number(await plot.getAttribute('aria-valuenow')) < 0)
+  await loc('[data-key=bar0]').focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await loc('[data-persona=check][aria-pressed=true]').waitFor()
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.key), 'bar2')
+  await click('[data-key=数据]')
+  await click('.data-list button')
+  await loc('[data-persona=plan][aria-pressed=true]').waitFor()
+  await click('[data-persona=advise]')
+  assert.equal(await loc('.role-metric .number').innerText(), '2')
+  await click('[data-persona=independent]')
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 245, height: 800 })
+  await accessible()
+  await click('[data-nav="quality:gaps"]')
+  await back()
+  assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(errors, [])
+})
