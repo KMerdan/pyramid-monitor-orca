@@ -23,7 +23,7 @@ function rolesForDisplay() {
     ['advise', t('助言', 'Advisor'), t('助言の依頼', 'Advisor calls'),
       t('記録された依頼のみを数えます。助言を採用したかどうかは不明です。',
         'Counts recorded calls. The records do not show whether the advice was used.')],
-    ['independent', t('独立検証', 'Independent review'), t('受け入れ要件の充足', 'Defined acceptance criteria'),
+    ['readiness', t('準備状況', 'Acceptance readiness'), t('受け入れ要件の充足', 'Defined acceptance criteria'),
       t('受け入れ条件と必要な証拠が定義されているかを確認します。モデルは呼び出しません。',
         'Checks for defined acceptance criteria and evidence requirements without calling a model.')],
   ] as const
@@ -40,12 +40,12 @@ function heading(view: Snapshot, title: string) {
 
 function metric(view: Snapshot, selection: string, personas: ReturnType<typeof rolesForDisplay>) {
   const { qa, progress } = view.monitor
-  const ratios: Record<Persona | 'independent', [number, number | null]> = {
+  const ratios: Record<Persona | 'readiness', [number, number | null]> = {
     plan: [qa.traced, qa.requirements],
     execute: [qa.firstPass, qa.judged],
     check: [qa.passes + qa.failures, qa.passes + qa.failures + qa.pending],
     advise: [view.attempts ?? 0, null],
-    independent: [progress.executable - qa.coverageGaps.length, progress.executable],
+    readiness: [progress.executable - qa.coverageGaps.length, progress.executable],
   }
   const i = personas.findIndex(([key]) => key === selection)
   const [key, name, title, description] = personas[i]
@@ -56,7 +56,7 @@ function metric(view: Snapshot, selection: string, personas: ReturnType<typeof r
     t('記録なし', 'No records'), t('タスクなし', 'No tasks'),
   ][i]
   const destination =
-    key === 'independent'
+    key === 'readiness'
       ? 'quality:gaps'
       : key === 'plan' && qa.traced < qa.requirements
         ? 'quality:trace'
@@ -70,23 +70,23 @@ function metric(view: Snapshot, selection: string, personas: ReturnType<typeof r
     </div>
     ${total ? html`<div class="track"><i style="width:${(100 * count) / total}%"></i></div>` : ''}
     <p class="tiny">${description}</p>
-    ${key !== 'independent'
+    ${key !== 'readiness'
       ? html`<button class="tiny" data-role-volume="${key}">${t(`${name}の使用量を見る`, `View usage for ${name}`)}${glyph('next')}</button>`
       : ''}
     <div class="between role-links">
       <button data-nav="${destination}">
-        ${key === 'independent' ? t('不足項目を見る', 'View missing details') : t('品質を見る', 'View quality')}${glyph('next')}
+        ${key === 'readiness' ? t('不足項目を見る', 'View missing details') : t('品質を見る', 'View quality')}${glyph('next')}
       </button>
       <button data-related="${key}">${key === 'plan' ? t('計画の履歴', 'Plan activity') : t('関連タスクと履歴', 'Tasks and activity')}${glyph('next')}</button>
     </div>
   </div>`
 }
 
-export function performance(view: Snapshot, key: Persona | 'independent') {
+export function performance(view: Snapshot, key: Persona | 'readiness') {
   const { roles, qa, items, workTime } = view.monitor
   const activity = view.events.slice().reverse()
-  const independent = key === 'independent'
-  const ids = independent ? qa.coverageGaps : roles[key as Persona].tasks
+  const readiness = key === 'readiness'
+  const ids = readiness ? qa.coverageGaps : roles[key as Persona].tasks
   const tasks = items.filter((n) => ids.includes(n.id))
   const related = activity.filter(
     (event) =>
@@ -95,7 +95,7 @@ export function performance(view: Snapshot, key: Persona | 'independent') {
   )
   const personas = rolesForDisplay()
   const name = personas.find(([k]) => k === key)![1]
-  const short = { plan: 'Plan', execute: 'Build', check: 'Verify', advise: 'Advise', independent: 'Review' }
+  const short = { plan: 'Plan', execute: 'Build', check: 'Verify', advise: 'Advise', readiness: 'Readiness' }
   const crew = html`<div class="between role-head">
       <h1>${t('ロール別の実績', 'Role performance')}</h1>
       <span class="tiny project-name">${view.project}</span>
@@ -135,12 +135,12 @@ export function performance(view: Snapshot, key: Persona | 'independent') {
 
     <section class="block related" tabindex="-1">
       <div class="between">
-        <h2>${name} · ${independent ? t('不足項目', 'Missing details') : key === 'plan' ? t('計画の履歴', 'Plan activity') : t('関連タスクと履歴', 'Tasks and activity')}</h2>
+        <h2>${name} · ${readiness ? t('不足項目', 'Missing details') : key === 'plan' ? t('計画の履歴', 'Plan activity') : t('関連タスクと履歴', 'Tasks and activity')}</h2>
         <button class="tiny" data-return="${key}">${glyph('back')}${t('ロールに戻る', 'Back to roles')}</button>
       </div>
       ${tasks.length
         ? html`<div class="rows">${tasks.map(nodeRow)}</div>`
-        : independent
+        : readiness
           ? hint(t('受け入れ条件や証拠の要件が欠けているタスクはありません。', 'No tasks lack acceptance criteria or evidence requirements.'))
           : key !== 'plan'
             ? hint(t('関連タスクはありません。', 'No related tasks yet.'))

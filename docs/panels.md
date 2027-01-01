@@ -192,10 +192,13 @@ The sidebar never reads plan files or runs project commands.
 - Quality distinguishes missing definitions, current verification, and
   historical audit decisions. Requirement tracing checks that each
   referenced requirement links to both executable work and a gate.
-- Choose a portrait for planning, execution, checks, advice or independent
-  definition review. Task links use the plan and audit events. They do
-  not identify a live agent. Drag the 3D chart or use arrow keys to rotate
-  it. The data view preserves exact values and missing measurements.
+- Choose a portrait for planning, execution, checks, advice or readiness.
+  Readiness counts tasks with defined acceptance criteria and evidence. It is
+  not an agent. Each task appears under the role Pyramid Task gives its kind,
+  so research belongs to advice and contracts to planning. Task links use the
+  plan and audit events. They do not identify a live agent. Drag the 3D chart
+  or use arrow keys to rotate it. The data view preserves exact values and
+  missing measurements.
 - The report opens on the most recent active week. Matching records from
   the current revision add daily activity and links back to the plan.
   These links are local. Markdown copying uses the separate sanitized

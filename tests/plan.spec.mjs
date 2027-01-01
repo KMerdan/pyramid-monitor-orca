@@ -91,6 +91,12 @@ test('typed plan rejects mixed data and preserves omitted definitions, trace, hi
   ]) {
     assert.throws(() => parse({ ...wire, plan: { ...plan, nodes: [node, gate] } }))
   }
+  const kinds = ['outcome', 'contract', 'implementation', 'integration', 'risk-control', 'research']
+  const mixed = [...kinds.map((kind) => ({ ...task, id: kind.toUpperCase(), kind, verification: 'unverified' })), { ...gate, requires: [] }]
+  const { roles } = present(parse({ ...wire, metrics: { measured_tokens: known(1) }, plan: { ...plan, nodes: mixed, gate: gate.id, serial: [], events: [] } })).plan.monitor
+  assert.deepEqual(Object.values(roles).map((role) => role.tasks), [
+    ['OUTCOME', 'CONTRACT'], ['IMPLEMENTATION', 'INTEGRATION', 'RISK-CONTROL'], ['GATE-1'], ['RESEARCH'],
+  ])
   const reduced = { ...task, counts: [1, 1] }
   for (const key of ['criteria', 'evidence', 'scopes']) delete reduced[key]
   const compact = present(parse({ ...wire, plan: { ...plan, nodes: [reduced, gate], omitted: 8 } })).plan
@@ -316,26 +322,35 @@ test('interactive tiers, escaped task detail, role charts and navigation survive
   await loc('[data-persona=plan][aria-pressed=true]').waitFor()
   await click('[data-persona=advise]')
   assert.equal(await loc('.role-metric .number').innerText(), '2')
-  await click('[data-persona=independent]')
+  await click('[data-persona=readiness]')
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.setViewportSize({ width: 245, height: 800 })
   await accessible()
   await click('[data-key=data]')
   assert.equal(await loc('[data-key=data]').innerText(), 'データ')
   await switchLanguage('en')
-  assert.deepEqual(await loc('.crew button').allInnerTexts(), ['Plan', 'Build', 'Verify', 'Advise', 'Review'])
+  assert.deepEqual(await loc('.crew button').allInnerTexts(), ['Plan', 'Build', 'Verify', 'Advise', 'Readiness'])
   assert.deepEqual(await loc('.crew button').evaluateAll(items => items.map(item => item.title)), [
-    'Planner', 'Implementer', 'Verifier', 'Advisor', 'Independent review',
+    'Planner', 'Implementer', 'Verifier', 'Advisor', 'Acceptance readiness',
   ])
+  // No role name breaks in the middle of a word, whatever the width.
+  for (const width of [320, 376, 245]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert.deepEqual(await loc('.crew button').evaluateAll(items => items.map(item => {
+      const range = document.createRange()
+      range.selectNodeContents([...item.childNodes].find(node => node.nodeType === 3 && node.data.trim()))
+      return new Set([...range.getClientRects()].map(line => line.top)).size
+    })), [1, 1, 1, 1, 1], String(width))
+  }
   assert.equal(await loc('[data-key=data]').innerText(), 'Data')
-  assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('[data-persona=readiness]').getAttribute('aria-pressed'), 'true')
   assert.equal(await loc('[data-key=data]').getAttribute('aria-pressed'), 'true')
   await accessible()
   await click('[data-nav="quality:gaps"]')
   assert.match(await loc('.content').innerText(), /Passed\s*17\s*Failed\s*2\s*Skipped\s*1/s)
   assert.match(await loc('.report-run').innerText(), /Changed-line coverage.*75%/s)
   await back()
-  assert.equal(await loc('[data-persona=independent]').getAttribute('aria-pressed'), 'true')
+  assert.equal(await loc('[data-persona=readiness]').getAttribute('aria-pressed'), 'true')
   assert.deepEqual(errors, [])
 })
 

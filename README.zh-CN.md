@@ -1,6 +1,6 @@
 # ![Pyramid Monitor for Orca](docs/readme/cover.zh-CN.svg)
 
-[日本語](README.md) · **简体中文** · [English](README.en.md) · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.0 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
+[日本語](README.md) · **简体中文** · [English](README.en.md) · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.1 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
 
 **Pyramid Monitor for Orca 是跟随当前工作区的只读侧栏。** 在 Orca 里就能查到任务为什么卡住、测试还差什么、AI 用量花在哪里。到周末，选好日期就能复制 Markdown 周报。
 

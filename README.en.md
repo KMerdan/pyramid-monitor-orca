@@ -1,6 +1,6 @@
 # ![Pyramid Monitor for Orca](docs/readme/cover.en.svg)
 
-[日本語](README.md) · [简体中文](README.zh-CN.md) · **English** · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.0 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
+[日本語](README.md) · [简体中文](README.zh-CN.md) · **English** · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.1 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
 
 **Pyramid Monitor for Orca is a read-only sidebar for the project you have open.** See which task is blocking progress, check the latest test results and track AI usage without leaving Orca. Pick a week to copy a Markdown report.
 

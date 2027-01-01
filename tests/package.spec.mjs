@@ -84,7 +84,7 @@ test('Orca identity and read-only contribution budget', () => {
   assert.equal(manifest.id, 'pyramid-task')
   assert.equal(manifest.execution, 'trusted-worker')
   assert.equal(manifest.main, 'plugin/src/worker.ts')
-  assert.equal(manifest.version, '0.2.0')
+  assert.equal(manifest.version, '0.2.1')
   assert.equal(manifest.publisher, 'kmerdan')
   assert.equal(manifest.license, 'Apache-2.0')
   assert.equal(manifest.screenshots.length, 3)

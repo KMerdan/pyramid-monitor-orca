@@ -13,7 +13,7 @@ const compact = document.getElementById('compact')!
 const announce = document.getElementById('announce')!
 let dashboard: Dashboard | undefined
 let answer: Snapshot | undefined
-type Role = Persona | 'independent'
+type Role = Persona | 'readiness'
 let selected: Role = 'plan'
 let refresh: () => void
 let showReport: (target: HTMLElement | null) => void
@@ -443,11 +443,11 @@ function jump(selector: string) {
 }
 
 function choosePersona(key: string, returning = false) {
-  if (!['plan', 'execute', 'check', 'advise', 'independent'].includes(key)) return
+  if (!['plan', 'execute', 'check', 'advise', 'readiness'].includes(key)) return
   selected = key as typeof selected
   render('[data-persona="' + key + '"]')
   const data = dashboard?.pages.performance.performance
-  if (!returning && data && selected !== 'independent') updateChart?.(data, selected)
+  if (!returning && data && selected !== 'readiness') updateChart?.(data, selected)
 }
 main.addEventListener('click', (event) => {
   const el = (event.target as Element).closest<HTMLElement>('button,[data-nav]')
