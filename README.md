@@ -1,6 +1,6 @@
 # ![Pyramid Monitor for Orca](docs/readme/cover.svg)
 
-**日本語** · [简体中文](README.zh-CN.md) · [English](README.en.md) · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.0 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
+**日本語** · [简体中文](README.zh-CN.md) · [English](README.en.md) · [![Sidebar](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KMerdan/pyramid-monitor-orca/actions/workflows/ci.yml) · 0.2.1 · Orca 1.4.323+ · [Apache-2.0](LICENSE)
 
 **Pyramid Monitor for Orcaは、作業中のプロジェクトの進捗を表示するサイドバーです。** Orcaの中でタスクが止まっている理由やテスト結果、AIの利用量を確認し、週報をMarkdownでコピーできます。
 

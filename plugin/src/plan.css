@@ -1247,7 +1247,7 @@ header .meta {
 }
 .crew {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(5, 1fr);
   gap: 5px;
   margin-top: 7px;
 }
@@ -1260,6 +1260,7 @@ header .meta {
   font-weight: 540;
   font-size: 0.795rem;
   padding: 5px 0 8px;
+  overflow-wrap: normal;
   border: 1px solid transparent;
   border-radius: 10px;
 }

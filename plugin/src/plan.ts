@@ -316,13 +316,14 @@ export function presentPlan(data: Reading, plan: Plan, branch: string): Snapshot
     reopens: count('reopened') ?? audits.filter((e) => e.type === 'task.reopened').length,
     coverageGaps: items.filter((n) => n.executable && (!n.criteria || !n.evidence)).map((n) => n.id),
   }
+  // The same roles that Pyramid Task gives each kind of work.
   const role = (tasks: string[]) => ({ nodes: tasks.length, tasks })
   const reviewed = new Set(audits.map((e) => e.node))
   const roles = {
     plan: role(items.filter((n) => !n.executable || n.kind === 'contract').map((n) => n.id)),
-    execute: role(items.filter((n) => n.executable && n.kind !== 'audit').map((n) => n.id)),
+    execute: role([...tasks]),
     check: role(items.filter((n) => n.kind === 'audit' || reviewed.has(n.id)).map((n) => n.id)),
-    advise: role([]),
+    advise: role(items.filter((n) => n.kind === 'research').map((n) => n.id)),
   }
   const groups = (plan.groups ?? []).map((g) => g.map(task))
   const locked = plan.nodes

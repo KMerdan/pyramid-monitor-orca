@@ -3,7 +3,7 @@
   "id": "pyramid-task",
   "publisher": "kmerdan",
   "name": "Pyramid Monitor",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Track progress, coverage, tests and token usage in a read-only sidebar. Requires a local Pyramid Monitor service and a registered Git worktree on macOS or Linux.",
   "author": {
     "name": "KMerdan",

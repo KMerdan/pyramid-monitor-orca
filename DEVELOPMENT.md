@@ -56,7 +56,7 @@ Keep the previous development folder available while evaluating this client. To 
 
 | Area | Prototype | This repository |
 | --- | --- | --- |
-| Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.2.0 |
+| Identity | Plugin `pyramid-task`, panel `plan` | Same IDs, display name Pyramid Monitor, version 0.2.1 |
 | Host access | Workspace, owned settings and storage | Workspace read only. No Orca settings or storage access |
 | Presentation | Chinese navigation, light/dark palette, geometric pyramid | Four read-only views in Japanese by default, with English available from the header |
 | Data | Direct runtime reads, watchers and metering | Local [Monitor](https://github.com/KMerdan/pyramid-monitor) supplies scoped responses |
@@ -73,4 +73,4 @@ Pyramid Monitor for Orca is licensed under the [Apache License, Version 2.0](LIC
 
 The [Orca directory](https://orca.dev/plugins/add) reads the root manifest of the newest version tag. Prepare an install-only commit with the reviewed source commit as its parent. Use `dist/` from `npm run build` as the entire root of that commit. Keep the source branch intact. The listing guide becomes the package README.
 
-Run `orca plugin validate . --json`, `orca plugin inspect . --json`, `orca plugin check . --json` and `orca plugin release-entry . --json` in a clean checkout of the package commit. Check the file list, grants and content hash against the staged folder. The tag must match the manifest (currently `v0.2.0`). Keep the `orca-plugin` topic on the public repository. Use a new version for updates and leave older tags in place.
+Run `orca plugin validate . --json`, `orca plugin inspect . --json`, `orca plugin check . --json` and `orca plugin release-entry . --json` in a clean checkout of the package commit. Check the file list, grants and content hash against the staged folder. The tag must match the manifest (currently `v0.2.1`). Keep the `orca-plugin` topic on the public repository. Use a new version for updates and leave older tags in place.
